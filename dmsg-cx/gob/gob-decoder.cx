@@ -1,0 +1,354 @@
+// The gob decoder. It reads one gob stream at a time, the one DecoderStart
+// gave it, and keeps its state in globals: a CX struct costs the compiler a
+// type signature at every field use (see REPORT.md).
+package gob
+
+import "sys/string"
+
+var decoderInput []ui8
+var decoderOffset i32
+var decoderMessageEnd i32
+var decoderFailed bool
+
+// The type table: the types the stream defined, and the fields of each
+// struct type in struct order.
+var decoderTypeIds []i32
+var decoderTypeKinds []i32
+var decoderTypeElements []i32
+var decoderTypeKeys []i32
+var decoderFieldOwners []i32
+var decoderFieldNames []str
+var decoderFieldTypeIds []i32
+
+// DecoderStart makes bytes the stream the decoder reads, with no types.
+func DecoderStart(bytes []ui8) { global decoderInput, decoderOffset, decoderMessageEnd, decoderFailed, decoderTypeIds, decoderTypeKinds, decoderTypeElements, decoderTypeKeys, decoderFieldOwners, decoderFieldNames, decoderFieldTypeIds
+	decoderInput = bytes
+	decoderOffset = 0
+	decoderMessageEnd = len(bytes)
+	decoderFailed = false
+	decoderTypeIds = []i32{}
+	decoderTypeKinds = []i32{}
+	decoderTypeElements = []i32{}
+	decoderTypeKeys = []i32{}
+	decoderFieldOwners = []i32{}
+	decoderFieldNames = []str{}
+	decoderFieldTypeIds = []i32{}
+}
+
+// DecoderFailed reports whether a read went past the message or met a
+// value gob does not make.
+func DecoderFailed() (failed bool) { global decoderFailed
+	failed = decoderFailed
+}
+
+func decoderFail() { global decoderFailed
+	decoderFailed = true
+}
+
+func decoderByte() (value ui8) { global decoderInput, decoderOffset, decoderMessageEnd, decoderFailed
+	if decoderFailed || decoderOffset >= decoderMessageEnd {
+		decoderFailed = true
+		return
+	}
+	value = decoderInput[decoderOffset]
+	decoderOffset = decoderOffset + 1
+}
+
+func DecoderUintRead() (value ui64) {
+	var first ui8 = decoderByte()
+	if first < 128UB {
+		value = ui8.ui64(first)
+		return
+	}
+	var count i32 = 256 - ui8.i32(first)
+	if count > 8 {
+		decoderFail()
+		return
+	}
+	for i := 0; i < count; i++ {
+		value = value<<8UL | ui8.ui64(decoderByte())
+	}
+}
+
+// DecoderIntRead reads a signed integer: the low bit of the unsigned value
+// says whether the rest is complemented.
+func DecoderIntRead() (value i64) {
+	var bits ui64 = DecoderUintRead()
+	if bits&1UL == 1UL {
+		value = ui64.i64(18446744073709551615UL - bits>>1UL)
+		return
+	}
+	value = ui64.i64(bits >> 1UL)
+}
+
+func DecoderBoolRead() (value bool) {
+	value = DecoderUintRead() != 0UL
+}
+
+func DecoderBytesRead() (value []ui8) { global decoderInput, decoderOffset, decoderMessageEnd
+	var length ui64 = DecoderUintRead()
+	if DecoderFailed() || length > i32.ui64(decoderMessageEnd-decoderOffset) {
+		decoderFail()
+		return
+	}
+	var count i32 = ui64.i32(length)
+	for i := 0; i < count; i++ {
+		value = append(value, decoderInput[decoderOffset+i])
+	}
+	decoderOffset = decoderOffset + count
+}
+
+func DecoderStringRead() (value str) {
+	value = string.StringOfBytes(DecoderBytesRead())
+}
+
+// DecoderMessageNext starts the next message and returns its type id. A
+// negative id is a type definition, which decoderTypeDefine reads.
+func DecoderMessageNext() (typeId i32, started bool) { global decoderInput, decoderOffset, decoderMessageEnd
+	decoderMessageEnd = len(decoderInput)
+	if DecoderFailed() || decoderOffset >= len(decoderInput) {
+		return
+	}
+	var length ui64 = DecoderUintRead()
+	if DecoderFailed() || length == 0UL || length > i32.ui64(len(decoderInput)-decoderOffset) {
+		decoderFail()
+		return
+	}
+	decoderMessageEnd = decoderOffset + ui64.i32(length)
+	typeId = i64.i32(DecoderIntRead())
+	started = !DecoderFailed()
+}
+
+// DecoderMessageFinished reports whether the message was read to its end.
+func DecoderMessageFinished() (finished bool) { global decoderOffset, decoderMessageEnd
+	finished = !DecoderFailed() && decoderOffset == decoderMessageEnd
+}
+
+// decoderCommonType reads wireType's CommonType, the name and the id, and
+// returns the id.
+func decoderCommonType() (id i32) {
+	var fieldNumber i32
+	var delta i32 = ui64.i32(DecoderUintRead())
+	for delta != 0 && !DecoderFailed() {
+		fieldNumber = fieldNumber + delta
+		if fieldNumber == 1 {
+			var name str = DecoderStringRead()
+		} else if fieldNumber == 2 {
+			id = i64.i32(DecoderIntRead())
+		} else {
+			decoderFail()
+		}
+		delta = ui64.i32(DecoderUintRead())
+	}
+}
+
+// decoderTypeDefine reads the rest of a type definition message, a
+// wireType, into the type table.
+func decoderTypeDefine() { global TypeKindArray, TypeKindSlice, TypeKindStruct, TypeKindMap, TypeKindTextMarshaler, decoderTypeIds, decoderTypeKinds, decoderTypeElements, decoderTypeKeys
+	var kind i32 = ui64.i32(DecoderUintRead())
+	if kind < TypeKindArray || kind > TypeKindTextMarshaler {
+		decoderFail()
+		return
+	}
+	var id i32
+	var element i32
+	var key i32
+	var fieldNumber i32
+	var delta i32 = ui64.i32(DecoderUintRead())
+	for delta != 0 && !DecoderFailed() {
+		fieldNumber = fieldNumber + delta
+		if fieldNumber == 1 {
+			id = decoderCommonType()
+		} else if (kind == TypeKindArray || kind == TypeKindSlice) && fieldNumber == 2 {
+			element = i64.i32(DecoderIntRead())
+		} else if kind == TypeKindArray && fieldNumber == 3 {
+			var length i64 = DecoderIntRead()
+		} else if kind == TypeKindMap && fieldNumber == 2 {
+			key = i64.i32(DecoderIntRead())
+		} else if kind == TypeKindMap && fieldNumber == 3 {
+			element = i64.i32(DecoderIntRead())
+		} else if kind == TypeKindStruct && fieldNumber == 2 {
+			decoderStructFields(id)
+		} else {
+			decoderFail()
+		}
+		delta = ui64.i32(DecoderUintRead())
+	}
+	if DecoderUintRead() != 0UL {
+		decoderFail()
+	}
+	decoderTypeIds = append(decoderTypeIds, id)
+	decoderTypeKinds = append(decoderTypeKinds, kind)
+	decoderTypeElements = append(decoderTypeElements, element)
+	decoderTypeKeys = append(decoderTypeKeys, key)
+}
+
+// decoderStructFields reads structType's []fieldType of struct owner.
+func decoderStructFields(owner i32) { global decoderFieldOwners, decoderFieldNames, decoderFieldTypeIds
+	var count i32 = ui64.i32(DecoderUintRead())
+	for i := 0; i < count && !DecoderFailed(); i++ {
+		var name str
+		var typeId i32
+		var fieldNumber i32
+		var delta i32 = ui64.i32(DecoderUintRead())
+		for delta != 0 && !DecoderFailed() {
+			fieldNumber = fieldNumber + delta
+			if fieldNumber == 1 {
+				name = DecoderStringRead()
+			} else if fieldNumber == 2 {
+				typeId = i64.i32(DecoderIntRead())
+			} else {
+				decoderFail()
+			}
+			delta = ui64.i32(DecoderUintRead())
+		}
+		decoderFieldOwners = append(decoderFieldOwners, owner)
+		decoderFieldNames = append(decoderFieldNames, name)
+		decoderFieldTypeIds = append(decoderFieldTypeIds, typeId)
+	}
+}
+
+// decoderTypeIndex returns the table index of type id, or -1.
+func decoderTypeIndex(id i32) (index i32) { global decoderTypeIds
+	index = -1
+	for i := 0; i < len(decoderTypeIds); i++ {
+		if decoderTypeIds[i] == id {
+			index = i
+		}
+	}
+}
+
+// DecoderValuesStart reads messages up to the first value, defining the
+// types before it, and returns the value's type id.
+func DecoderValuesStart() (typeId i32, started bool) {
+	for !DecoderFailed() {
+		typeId, started = DecoderMessageNext()
+		if !started || typeId >= 0 {
+			return
+		}
+		decoderTypeDefine()
+		if !DecoderMessageFinished() {
+			decoderFail()
+		}
+	}
+	started = false
+}
+
+// DecoderFieldNext reads the next field number delta of a value of struct
+// type owner, after field last. It returns the field number, name and type
+// id, and more false at the end of the struct.
+func DecoderFieldNext(owner i32, last i32) (fieldNumber i32, name str, typeId i32, more bool) { global decoderFieldOwners, decoderFieldNames, decoderFieldTypeIds
+	var delta i32 = ui64.i32(DecoderUintRead())
+	if delta == 0 || DecoderFailed() {
+		return
+	}
+	fieldNumber = last + delta
+	var number i32
+	for i := 0; i < len(decoderFieldOwners); i++ {
+		if decoderFieldOwners[i] == owner {
+			number = number + 1
+			if number == fieldNumber {
+				name = decoderFieldNames[i]
+				typeId = decoderFieldTypeIds[i]
+				more = true
+			}
+		}
+	}
+	if !more {
+		decoderFail()
+	}
+}
+
+// DecoderByteValueRead reads a value of type id as bytes: a byte slice, a
+// string, an array of bytes or a type that marshals itself.
+func DecoderByteValueRead(typeId i32) (value []ui8) { global TypeIdBytes, TypeIdString, TypeIdUint, TypeKindArray, TypeKindGobEncoder, TypeKindTextMarshaler, decoderTypeKinds, decoderTypeElements
+	if typeId == TypeIdBytes || typeId == TypeIdString {
+		value = DecoderBytesRead()
+		return
+	}
+	var index i32 = decoderTypeIndex(typeId)
+	if index < 0 {
+		decoderFail()
+		return
+	}
+	var kind i32 = decoderTypeKinds[index]
+	if kind >= TypeKindGobEncoder && kind <= TypeKindTextMarshaler {
+		value = DecoderBytesRead()
+		return
+	}
+	if kind == TypeKindArray && decoderTypeElements[index] == TypeIdUint {
+		var count i32 = ui64.i32(DecoderUintRead())
+		for i := 0; i < count && !DecoderFailed(); i++ {
+			var element ui64 = DecoderUintRead()
+			if element > 255UL {
+				decoderFail()
+			}
+			value = append(value, ui64.ui8(element))
+		}
+		return
+	}
+	decoderFail()
+}
+
+// DecoderValueSkip reads past a value of type id, for a field the reader
+// does not know.
+func DecoderValueSkip(typeId i32) { global TypeIdBool, TypeIdFloat, TypeIdBytes, TypeIdString, TypeIdComplex, TypeIdInterface, TypeKindArray, TypeKindSlice, TypeKindStruct, TypeKindMap, decoderTypeKinds, decoderTypeElements, decoderTypeKeys
+	if typeId >= TypeIdBool && typeId <= TypeIdFloat {
+		var number ui64 = DecoderUintRead()
+		return
+	}
+	if typeId == TypeIdBytes || typeId == TypeIdString {
+		var bytes []ui8 = DecoderBytesRead()
+		return
+	}
+	if typeId == TypeIdComplex {
+		var real ui64 = DecoderUintRead()
+		var imaginary ui64 = DecoderUintRead()
+		return
+	}
+	if typeId == TypeIdInterface {
+		// The concrete type's name, then its id and its value with a length.
+		var name []ui8 = DecoderBytesRead()
+		if len(name) > 0 {
+			var id i64 = DecoderIntRead()
+			var inner []ui8 = DecoderBytesRead()
+		}
+		return
+	}
+	var index i32 = decoderTypeIndex(typeId)
+	if index < 0 {
+		decoderFail()
+		return
+	}
+	var kind i32 = decoderTypeKinds[index]
+	var count i32
+	if kind == TypeKindArray || kind == TypeKindSlice {
+		count = ui64.i32(DecoderUintRead())
+		for i := 0; i < count && !DecoderFailed(); i++ {
+			DecoderValueSkip(decoderTypeElements[index])
+		}
+		return
+	}
+	if kind == TypeKindMap {
+		count = ui64.i32(DecoderUintRead())
+		for i := 0; i < count && !DecoderFailed(); i++ {
+			DecoderValueSkip(decoderTypeKeys[index])
+			DecoderValueSkip(decoderTypeElements[index])
+		}
+		return
+	}
+	if kind == TypeKindStruct {
+		var fieldNumber i32
+		var name str
+		var fieldTypeId i32
+		var more bool = true
+		for more && !DecoderFailed() {
+			fieldNumber, name, fieldTypeId, more = DecoderFieldNext(typeId, fieldNumber)
+			if more {
+				DecoderValueSkip(fieldTypeId)
+			}
+		}
+		return
+	}
+	var marshaled []ui8 = DecoderBytesRead()
+}

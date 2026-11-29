@@ -1,0 +1,37 @@
+# dmsg-cx/dmsg
+
+This folder ports the dmsg session protocol, skywire's `pkg/dmsg/dmsg`, to
+CX. It starts with the signed objects a client sends and reads on each
+stream. The gob encoding they use is in `dmsg-cx/gob`.
+
+The oracle is skywire at `v1.3.115-0.20261129130718-b1c5199388f8`, pinned
+in `oracle/go.mod`.
+
+## Files
+
+- `objects.cx`, `request.cx` and `response.cx` are the CX package `dmsg`:
+  the `StreamRequest` and `StreamResponse` types, their gob encoding and
+  decoding, signing and the checks a dialer makes.
+- `../gob/gob-encoder.cx` and `../gob/gob-decoder.cx` are the CX package
+  `gob`, the part of Go's `encoding/gob` the objects use.
+- `oracle/` is a Go program that runs skywire's own `pkg/dmsg/dmsg`. It
+  prints the vectors and verifies the objects CX signs.
+- `tests/dmsg-vectors.txt` and `tests/dmsg-vectors.cx` are the vectors.
+- `tests/test-dmsg-objects.cx` is the vector test.
+
+## What dmsg sends
+
+| Part | dmsg | Go source |
+| --- | --- | --- |
+| Signed object | the 65 byte signature, then the gob encoded object. The signature is Skycoin's secp256k1 signature of the SHA-256 of the object | `types.go` `MakeSignedStreamRequest`, `SignBytes`, `cipher.SignPayload` |
+| Encoding | `encoding/gob` with a new encoder per object, so each object carries its type definitions, then its value. Zero fields are left out. `cipher.PubKey` encodes with `MarshalBinary`, `cipher.SHA256` as an array of 32 unsigned integers | `util.go` `encodeGob` |
+| Type ids | gob numbers types per process in the order it first meets them. A process whose first object is a `StreamRequest` gives it 64, `Addr` 65 and `cipher.PubKey` 66, then 67 to `StreamResponse` and 68 to `cipher.SHA256`. A reader matches fields by name and never depends on the ids | `encoding/gob` |
+| Request hash | a response carries the SHA-256 of the whole signed request as `ReqHash` | `SignedObject.Hash` |
+| On the wire | each object is one transport frame of the session noise: the 2 byte length, the 8 byte nonce and the sealed object. It travels on the stream it opens, and the reader opens it with the session's nonce window | `session_common.go` `writeObject`, `readObject` |
+| Checks | a request needs both PKs, both ports and a newer timestamp, and is signed by its source. A response must carry the request's hash. An acceptance is signed by the destination. A refusal may instead be signed by the session's server, and carries an error code | `types.go` `Verify`, `stream.go` `readResponse` |
+
+## How the vectors stay fixed
+
+Skycoin signs with a random nonce. `oracle vectors -keep FILE` keeps each
+signature of the committed vectors that is still valid for the same body
+and key, so the vectors only change when the encoding does.

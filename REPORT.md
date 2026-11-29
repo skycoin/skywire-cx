@@ -21,12 +21,13 @@ noise layer, then frames and the client session, then discovery. Milestone
 | Noise handshake (XK, secp256k1, ChaCha20-Poly1305, SHA-256, ML-KEM-768 hybrid) | ported, byte identical | `dmsg-cx/noise` |
 | Noise transport frames (length prefix, nonce, AEAD) | ported, byte identical | `dmsg-cx/noise` |
 | Nonce window for out of order frames (`DecryptWithNonceWindow`) | ported, same accept and refuse decisions | `dmsg-cx/noise` |
-| Session signed objects | not started | |
+| Signed objects (stream request and response, gob, signatures) | ported, byte identical | `dmsg-cx/dmsg`, `dmsg-cx/gob` |
 | Stream multiplexing (yamux, smux) | not started | |
 | Discovery client | not started | |
 
 The noise parameters dmsg uses are listed in
-[dmsg-cx/noise/README.md](dmsg-cx/noise/README.md).
+[dmsg-cx/noise/README.md](dmsg-cx/noise/README.md). The signed objects are described in
+[dmsg-cx/dmsg/README.md](dmsg-cx/dmsg/README.md).
 
 ### Test results
 
@@ -52,6 +53,14 @@ The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
   `DecryptWithNonceWindow`. CX opens the same 13 and refuses the same 8.
   A forged frame uses up its nonce in both, as Go records the nonce before
   it checks the tag.
+- The signed object test, `make test-dmsg-objects`, encodes five stream
+  requests and responses from Go byte for byte, among them an IP request
+  with a negative timestamp, a refusal with an error code and an IP
+  response with geo fields. It decodes the Go signed objects and encodes
+  them back to the same bytes, verifies their signatures, and decodes a
+  response of another shape with a map and an unknown field, as gob
+  matches fields by name. It checks a response the way a dialer does. Go
+  verifies and decodes four objects CX signed. 0 mismatches.
 
 ### Gaps closed in skycoin-cx
 
@@ -82,9 +91,22 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
   `bitmap[ui64.i32(index / 64UL)]` ("type is not cx argument deprecate"
   in `PostfixExpressionArray`). The nonce window puts the index in a local
   first.
-- The next step needs the signed object format, stream multiplexing
-  (yamux or smux, whichever the servers negotiate), and the dmsg discovery
-  HTTP client to find servers.
+- During one file of the second compile pass the compiler holds at most
+  256 struct type signatures, and every expression argument of a struct
+  type takes one, field uses included
+  (`CXTypeSignature_StructAlloc on a full manager, Cap 256`). The managers
+  grow only between files. The gob decoder keeps its state in globals for
+  this reason, and the dmsg package is split in three files. The need is
+  for the manager to grow inside a file, or for a field use not to
+  allocate a signature.
+- CX has no bit cast between `f64` and `ui64` (Go `math.Float64bits`).
+  gob sends a float as its bits, so `StreamResponse` keeps the geo
+  coordinates as `ui64` bits.
+- CX has no unary `^` on integers, and `field` cannot name a variable.
+  The gob code writes `18446744073709551615UL - x`.
+- The next steps need the dmsg discovery HTTP client to find servers and
+  yamux, the stream multiplexer dmsg servers use unless discovery says
+  smux.
 
 ## skywire-cx
 

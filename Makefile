@@ -1,11 +1,13 @@
-.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle help
+.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects vet-dmsg-oracle help
 
 # CX is the cx binary, built from skycoin-cx at or after skycoin-cx#643.
 CX ?= cx
 NOISE := dmsg-cx/noise
 NOISE_CX := $(NOISE)/noise.cx $(NOISE)/tests/noise-vectors.cx
+DMSG := dmsg-cx/dmsg
+DMSG_CX := dmsg-cx/gob/gob-encoder.cx dmsg-cx/gob/gob-decoder.cx $(DMSG)/objects.cx $(DMSG)/request.cx $(DMSG)/response.cx
 
-check: vet-noise-oracle check-noise-vectors test-noise-vectors test-noise-interop ## Every check and test
+check: vet-noise-oracle check-noise-vectors test-noise-vectors test-noise-interop vet-dmsg-oracle check-dmsg-vectors test-dmsg-objects ## Every check and test
 
 vet-noise-oracle: ## Vet the Go oracle of dmsg-cx/noise
 	cd $(NOISE)/oracle && GOWORK=off go vet .
@@ -19,6 +21,20 @@ test-noise-vectors: ## CX makes the handshake messages, keys and frames of the G
 
 test-noise-interop: ## A CX noise peer against a Go one over TCP on localhost, both ways
 	CX=$(CX) $(NOISE)/tests/interop.sh
+
+vet-dmsg-oracle: ## Vet the Go oracle of dmsg-cx/dmsg
+	cd $(DMSG)/oracle && GOWORK=off go vet .
+
+check-dmsg-vectors: ## Check that the committed dmsg vectors are what skywire's Go code makes now
+	cd $(DMSG)/oracle && GOWORK=off go run . vectors -keep ../tests/dmsg-vectors.txt -cx ../tests/dmsg-vectors.cx > ../tests/dmsg-vectors.txt.new
+	mv $(DMSG)/tests/dmsg-vectors.txt.new $(DMSG)/tests/dmsg-vectors.txt
+	git diff --exit-code -- $(DMSG)/tests/dmsg-vectors.cx $(DMSG)/tests/dmsg-vectors.txt
+
+test-dmsg-objects: ## CX encodes, decodes and signs the signed objects as Go, and Go verifies the CX ones
+	$(CX) --enable=cipher $(DMSG_CX) $(DMSG)/tests/dmsg-vectors.cx $(DMSG)/tests/test-dmsg-objects.cx > $(DMSG)/tests/objects.log
+	grep -v '^signed ' $(DMSG)/tests/objects.log
+	cd $(DMSG)/oracle && GOWORK=off go run . verify < ../tests/objects.log
+	rm $(DMSG)/tests/objects.log
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'

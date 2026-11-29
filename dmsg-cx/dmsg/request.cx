@@ -1,0 +1,151 @@
+// The stream request of pkg/dmsg/dmsg/types.go: its gob encoding, decoding
+// and checks.
+package dmsg
+
+import "gob"
+import "sys/cipher"
+import "sys/string"
+
+// addrEncode appends an Addr value as gob sends a struct field: the PK is a
+// BinaryMarshaler, left out when zero, and the port is left out when 0.
+func addrEncode(e *gob.Encoder, addr Addr) {
+	var last i32
+	if !bytesZero(addr.PK) {
+		gob.EncoderFieldDelta(e, 1, last)
+		gob.EncoderBytes(e, addr.PK)
+		last = 1
+	}
+	if addr.Port != 0 {
+		gob.EncoderFieldDelta(e, 2, last)
+		gob.EncoderUint(e, i32.ui64(addr.Port))
+	}
+	gob.EncoderUint(e, 0UL)
+}
+
+// StreamRequestTypeId is the gob id of StreamRequest, and the next two are
+// those of Addr and cipher.PubKey, as a Go process numbers them when a
+// StreamRequest is the first object it encodes (see StreamResponseTypeId).
+var StreamRequestTypeId i32 = 64
+
+// StreamRequestEncode returns req as encodeGob makes it: the definitions of
+// StreamRequest, Addr and cipher.PubKey, then the value.
+func StreamRequestEncode(req StreamRequest) (object []ui8) { global gob.TypeIdBool, gob.TypeIdInt, gob.TypeIdUint, gob.TypeIdBytes, StreamRequestTypeId
+	var e gob.Encoder
+	gob.EncoderTypeStructDefine(&e, "StreamRequest", StreamRequestTypeId, []str{"Timestamp", "SrcAddr", "DstAddr", "IPinfo", "GeoInfo", "NoiseMsg", "AcceptsServerRefusal"}, []i32{gob.TypeIdInt, StreamRequestTypeId + 1, StreamRequestTypeId + 1, gob.TypeIdBool, gob.TypeIdBool, gob.TypeIdBytes, gob.TypeIdBool})
+	gob.EncoderTypeStructDefine(&e, "Addr", StreamRequestTypeId+1, []str{"PK", "Port"}, []i32{StreamRequestTypeId + 2, gob.TypeIdUint})
+	gob.EncoderTypeBinaryMarshalerDefine(&e, "PubKey", StreamRequestTypeId+2)
+
+	var value gob.Encoder
+	gob.EncoderInt(&value, i32.i64(StreamRequestTypeId))
+	var last i32
+	if req.Timestamp != 0L {
+		gob.EncoderFieldDelta(&value, 1, last)
+		gob.EncoderInt(&value, req.Timestamp)
+		last = 1
+	}
+	gob.EncoderFieldDelta(&value, 2, last)
+	addrEncode(&value, req.SrcAddr)
+	gob.EncoderFieldDelta(&value, 3, 2)
+	addrEncode(&value, req.DstAddr)
+	last = 3
+	if req.IPinfo {
+		gob.EncoderFieldDelta(&value, 4, last)
+		gob.EncoderBool(&value, true)
+		last = 4
+	}
+	if req.GeoInfo {
+		gob.EncoderFieldDelta(&value, 5, last)
+		gob.EncoderBool(&value, true)
+		last = 5
+	}
+	if len(req.NoiseMsg) > 0 {
+		gob.EncoderFieldDelta(&value, 6, last)
+		gob.EncoderBytes(&value, req.NoiseMsg)
+		last = 6
+	}
+	if req.AcceptsServerRefusal {
+		gob.EncoderFieldDelta(&value, 7, last)
+		gob.EncoderBool(&value, true)
+	}
+	gob.EncoderUint(&value, 0UL)
+	gob.EncoderMessage(&e, value.Bytes)
+	object = e.Bytes
+}
+
+// addrDecode reads an Addr value of struct type id. Fields it does not know
+// are skipped, so a newer Go Addr still decodes.
+func addrDecode(typeId i32) (addr Addr) {
+	var fieldNumber i32
+	var name str
+	var fieldTypeId i32
+	var more bool = true
+	for more && !gob.DecoderFailed() {
+		fieldNumber, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, fieldNumber)
+		if !more {
+			return
+		}
+		if string.EqualityByByteValue(name, "PK") {
+			addr.PK = gob.DecoderByteValueRead(fieldTypeId)
+		} else if string.EqualityByByteValue(name, "Port") {
+			addr.Port = ui64.i32(gob.DecoderUintRead())
+		} else {
+			gob.DecoderValueSkip(fieldTypeId)
+		}
+	}
+}
+
+// SignedObjectStreamRequest decodes the StreamRequest of obj
+// (ObtainStreamRequest). It does not check the signature.
+func SignedObjectStreamRequest(obj []ui8) (req StreamRequest, decoded bool) {
+	if !SignedObjectValid(obj) {
+		return
+	}
+	gob.DecoderStart(SignedObjectBody(obj))
+	var typeId i32
+	var started bool
+	typeId, started = gob.DecoderValuesStart()
+	if !started {
+		return
+	}
+	var fieldNumber i32
+	var name str
+	var fieldTypeId i32
+	var more bool = true
+	for more && !gob.DecoderFailed() {
+		fieldNumber, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, fieldNumber)
+		if more {
+			if string.EqualityByByteValue(name, "Timestamp") {
+				req.Timestamp = gob.DecoderIntRead()
+			} else if string.EqualityByByteValue(name, "SrcAddr") {
+				req.SrcAddr = addrDecode(fieldTypeId)
+			} else if string.EqualityByByteValue(name, "DstAddr") {
+				req.DstAddr = addrDecode(fieldTypeId)
+			} else if string.EqualityByByteValue(name, "IPinfo") {
+				req.IPinfo = gob.DecoderBoolRead()
+			} else if string.EqualityByByteValue(name, "GeoInfo") {
+				req.GeoInfo = gob.DecoderBoolRead()
+			} else if string.EqualityByByteValue(name, "NoiseMsg") {
+				req.NoiseMsg = gob.DecoderBytesRead()
+			} else if string.EqualityByByteValue(name, "AcceptsServerRefusal") {
+				req.AcceptsServerRefusal = gob.DecoderBoolRead()
+			} else {
+				gob.DecoderValueSkip(fieldTypeId)
+			}
+		}
+	}
+	req.Raw = obj
+	decoded = gob.DecoderMessageFinished()
+}
+
+// StreamRequestFieldsVerify checks req but its signature
+// (StreamRequest.verifyFields).
+func StreamRequestFieldsVerify(req StreamRequest, lastTimestamp i64) (verified bool) {
+	verified = !bytesZero(req.SrcAddr.PK) && req.SrcAddr.Port != 0 && !bytesZero(req.DstAddr.PK) && req.DstAddr.Port != 0 && req.Timestamp > lastTimestamp
+}
+
+// StreamRequestVerify checks req and that its source signed it
+// (StreamRequest.Verify).
+func StreamRequestVerify(req StreamRequest, lastTimestamp i64) (verified bool) {
+	verified = StreamRequestFieldsVerify(req, lastTimestamp) && SignedObjectVerify(req.Raw, req.SrcAddr.PK)
+}
+
