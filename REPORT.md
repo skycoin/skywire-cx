@@ -12,7 +12,7 @@ makes the same bytes as the Go code it replaces.
 
 dmsg-cx is the CX port of the dmsg wire protocol. The order of work is the
 noise layer, then frames and the client session, then discovery. Milestone
-1 is a CX client that joins the real dmsg network.
+1, a CX client that joins the real dmsg network, is reached.
 
 ### Ported
 
@@ -29,6 +29,34 @@ noise layer, then frames and the client session, then discovery. Milestone
 The noise parameters dmsg uses are listed in
 [dmsg-cx/noise/README.md](dmsg-cx/noise/README.md). The signed objects are described in
 [dmsg-cx/dmsg/README.md](dmsg-cx/dmsg/README.md).
+
+### Milestone 1
+
+Milestone 1 is reached on 2026-11-29: a CX program joins the real dmsg
+network as a client.
+
+- `make demo-public` runs a Go dmsg client that connects to the public dmsg
+  server `0255117bf8d4687dacd5f7ac4c241f008060f1972911552a5b67b76f0e7922f5c7`
+  at `172.105.179.5:30085` and echoes port 80. The CX client finds it in a
+  local discovery that lists that server, dials the server over the
+  internet, runs the session handshake, opens a stream to the Go client
+  through the server and sends 27, 5000 and 3 bytes. All three come back.
+  The run also passed through `0281a102c82820e811368c8d028cf11b1a985043b726b1bcdb8fce89b27384b2cb`
+  at `139.162.160.227:30086` and through
+  `02a2d4c346dabd165fd555dfdba4a7f4d18786fe7e055e562397cd5102bdd7f8dd` at
+  `45.79.124.73:30082`, a server that advertises QUIC and serves yamux over
+  TCP.
+- `make demo-public-discovery` reads the real public dmsg discovery, read
+  only, the way skywire reaches it: a stream to
+  `022e607e0914d6e7ccda7587f95790c09e126bbd506cc476a1eda852325aadd1aa:80`
+  through a public server, with an HTTP GET inside it. The answer lists 9
+  available servers, the same keys and addresses as the seeded
+  `dmsg_servers` of the pinned skywire's `deployment/services-config.json`.
+  An entry lookup of `0255117bf8d4687dacd5f7ac4c241f008060f1972911552a5b67b76f0e7922f5c7`
+  returned sequence 453 and its address.
+- The discovery demo uses a new random key each run, the echo demo a fixed
+  test key. Neither registers anything in the public discovery: the Go
+  echo client registers in the local discovery only.
 
 ### Test results
 
@@ -117,30 +145,29 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
 
 ### Gaps that remain
 
-- The cipher functions take slices, so they run on the old loop and in a
-  core, not on the vm or in a native executable. The noise package runs on
-  the old loop.
-- CX has no constants, so the frame limits are globals.
-- The CX compiler panics on a conversion call inside an index, such as
-  `bitmap[ui64.i32(index / 64UL)]` ("type is not cx argument deprecate"
-  in `PostfixExpressionArray`). The nonce window puts the index in a local
-  first.
-- During one file of the second compile pass the compiler holds at most
-  256 struct type signatures, and every expression argument of a struct
-  type takes one, field uses included
-  (`CXTypeSignature_StructAlloc on a full manager, Cap 256`). The managers
-  grow only between files. The gob decoder keeps its state in globals for
-  this reason, and the dmsg package is split in three files. The need is
-  for the manager to grow inside a file, or for a field use not to
-  allocate a signature.
-- CX has no bit cast between `f64` and `ui64` (Go `math.Float64bits`).
-  gob sends a float as its bits, so `StreamResponse` keeps the geo
-  coordinates as `ui64` bits.
-- CX has no unary `^` on integers, and `field` cannot name a variable.
-  The gob code writes `18446744073709551615UL - x`.
+The skycoin-cx gaps below were met while porting. None blocks milestone 1,
+as each has a workaround in this repository, but each costs code or speed.
+They are listed with the exact need, so they can be closed in skycoin-cx.
+
+| Gap | Need | Why | Workaround here |
+| --- | --- | --- | --- |
+| Struct type signatures per file | `CXTypeSignature_StructMng` grows inside one file of the second compile pass, or a struct field use stops allocating a signature. Today a file that uses struct-typed arguments more than about 256 times asserts with `CXTypeSignature_StructAlloc on a full manager, Cap 256`, because the managers grow only between files (`t9-cx-compiler-parsing/cxparsing.go`) | Protocol state is naturally a struct. The noise package and the dmsg session hit the limit | The gob decoder, json, yamux and the session keep their state in globals, and noise and dmsg are split in several files |
+| Float bit cast | Two opcodes, `f64.Bits(value f64) (bits ui64)` and `f64.OfBits(bits ui64) (value f64)`, the same as Go `math.Float64bits` and `math.Float64frombits` | gob sends a float64 as the byte reversal of its bits, which `StreamResponse` uses for its geo coordinates | `StreamResponse` keeps `GeoLatBits` and `GeoLonBits` as `ui64` |
+| Unary complement | the operator `^x` on every integer type, the bitwise complement of Go | gob encodes a negative integer as the complement of its value | `18446744073709551615UL - x` |
+| Conversion in an index | `a[ui64.i32(x / 64UL)]` compiles. Today `PostfixExpressionArray` panics with "type is not cx argument deprecate" | indexes computed in another integer type | the index goes in a local first |
+| Slice literal of an imported type | `[]noise.HandshakeState{}` parses. Today it is "syntax error: unexpected ., expected {" | per stream state in a slice | a declared empty slice is assigned |
+| `field` as a name | `field` can name a variable, or the guide lists it as reserved | gob's field numbers | `fieldNumber` |
+| Cipher on the vm | the cipher opcodes take slices, so they run on the old loop and in a core, not on the vm or in a native executable | speed of every frame | none, the packages run on the old loop |
+| Constants | `const` declarations | frame limits, type ids, flags | globals |
+
+The port itself still lacks these parts of a dmsg client:
+
 - The session holds one server connection at a time and dials streams
   out. It does not yet accept streams other clients dial to it or
   register its own entry in discovery.
+- The discovery lookups over TCP (`make test-disc-interop`) run their own
+  net loop, so they run before the session socket opens. Over dmsg they
+  run inside the session, as `make demo-public-discovery` shows.
 
 ## skywire-cx
 

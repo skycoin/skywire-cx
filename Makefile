@@ -1,4 +1,4 @@
-.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects vet-dmsg-oracle test-disc-vectors test-disc-interop test-yamux-vectors test-session-interop help
+.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects vet-dmsg-oracle test-disc-vectors test-disc-interop test-yamux-vectors test-session-interop demo-public demo-public-discovery help
 
 # CX is the cx binary, built from skycoin-cx at or after skycoin-cx#643.
 CX ?= cx
@@ -49,6 +49,19 @@ test-yamux-vectors: ## CX writes and reads the bytes of dmsg's Go yamux client a
 
 test-session-interop: ## A CX dmsg client finds a Go client in discovery and talks to it through a Go dmsg server
 	CX=$(CX) $(DMSG)/tests/session.sh
+
+# DMSG_ALL_CX is every package a dmsg client program needs, in compile order.
+DMSG_ALL_CX := $(NOISE)/noise.cx $(NOISE)/noise-kk.cx $(NOISE)/noise-transport.cx dmsg-cx/gob/gob-encoder.cx dmsg-cx/gob/gob-decoder.cx dmsg-cx/yamux/yamux.cx $(DISC_CX) dmsg-cx/disc/disc.cx $(DMSG)/objects.cx $(DMSG)/request.cx $(DMSG)/response.cx $(DMSG)/session.cx $(DMSG)/stream.cx
+PUBLIC_SERVER_PK ?= 0255117bf8d4687dacd5f7ac4c241f008060f1972911552a5b67b76f0e7922f5c7
+PUBLIC_SERVER_HOST ?= 172.105.179.5
+PUBLIC_SERVER_PORT ?= 30085
+PUBLIC_DISCOVERY_PK := 022e607e0914d6e7ccda7587f95790c09e126bbd506cc476a1eda852325aadd1aa
+
+demo-public: ## Milestone 1: a CX client talks to a Go client through a public dmsg server (needs the internet)
+	CX=$(CX) SERVER_ARGS="-server-pk $(PUBLIC_SERVER_PK) -server-address $(PUBLIC_SERVER_HOST):$(PUBLIC_SERVER_PORT)" $(DMSG)/tests/session.sh public
+
+demo-public-discovery: ## A CX client lists the servers of the public dmsg discovery over dmsg, read only (needs the internet)
+	$(CX) --enable=cipher,net $(DMSG_ALL_CX) $(DMSG)/tests/session-http.cx ++$(PUBLIC_SERVER_PK) ++$(PUBLIC_SERVER_HOST) ++$(PUBLIC_SERVER_PORT) ++$(PUBLIC_DISCOVERY_PK) ++80 ++/dmsg-discovery/available_servers
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'
