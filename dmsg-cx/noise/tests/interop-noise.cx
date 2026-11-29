@@ -1,0 +1,273 @@
+// The interop test over TCP: a CX noise peer against skywire's Go one
+// (dmsg-cx/noise/oracle). Run by interop.sh:
+//
+//	cx --enable=cipher,net noise.cx noise-vectors.cx interop-noise.cx ++initiate PORT
+//	cx --enable=cipher,net noise.cx noise-vectors.cx interop-noise.cx ++respond 0
+//
+// The initiator sends three payloads and checks each echo. The responder
+// echoes every payload until the initiator closes. Both use the fixed static
+// keys of the vectors and random ephemeral and ML-KEM keys.
+package main
+
+import "noise"
+import "noisevectors"
+import "sys/net"
+import "sys/os"
+import "sys/string"
+
+var socketBuffer [16384]ui8
+var argumentBuffer [64]ui8
+
+var peer noise.HandshakeState
+var peerHandle i32
+var peerStream []ui8
+var peerPending []ui8
+var peerFailed bool
+var peerDone bool
+
+// The initiator's payloads, those of the Go oracle's initiate command.
+var echoPayloadIndex i32
+var echoReceived []ui8
+var echoTotal i32
+
+func bytesConcatenation(first []ui8, second []ui8) (out []ui8) {
+	for i := 0; i < len(first); i++ {
+		out = append(out, first[i])
+	}
+	for i := 0; i < len(second); i++ {
+		out = append(out, second[i])
+	}
+}
+
+func bytesDrop(source []ui8, count i32) (out []ui8) {
+	for i := count; i < len(source); i++ {
+		out = append(out, source[i])
+	}
+}
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+func echoPayload(index i32) (payload []ui8) {
+	if index == 0 {
+		payload = string.BytesOfString("hello from the initiator")
+	}
+	if index == 1 {
+		for i := 0; i < 5000; i++ {
+			payload = append(payload, i32.ui8(i%251))
+		}
+	}
+	if index == 2 {
+		payload = string.BytesOfString("bye")
+	}
+}
+
+// argumentText returns program argument index as text.
+func argumentText(index i32) (text str) { global argumentBuffer
+	var length i32 = os.ArgRead(index, argumentBuffer)
+	var out []ui8
+	for i := 0; i < length; i++ {
+		out = append(out, argumentBuffer[i])
+	}
+	text = string.StringOfBytes(out)
+}
+
+// peerSend queues bytes for the socket.
+func peerSend(bytes []ui8) { global peerPending
+	peerPending = bytesConcatenation(peerPending, bytes)
+}
+
+// peerFlush hands the socket what fits its send buffer this update.
+func peerFlush() { global peerPending, peerHandle, socketBuffer
+	if len(peerPending) == 0 || peerHandle == 0 {
+		return
+	}
+	var length i32 = len(peerPending)
+	if length > 16384 {
+		length = 16384
+	}
+	for i := 0; i < length; i++ {
+		socketBuffer[i] = peerPending[i]
+	}
+	var queued i32 = net.Write(peerHandle, socketBuffer, length)
+	peerPending = bytesDrop(peerPending, queued)
+}
+
+// peerHandshakeWrite sends our next handshake message when it is our turn.
+func peerHandshakeWrite() { global peer, peerFailed
+	if !noise.HandshakeWriterTurn(&peer) {
+		return
+	}
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWrite(&peer)
+	if !written {
+		printf("handshake write failed at message %d\n", peer.MessageIndex)
+		peerFailed = true
+		return
+	}
+	peerSend(noise.RawFrameWrap(message))
+	if noise.HandshakeFinished(&peer) {
+		printf("handshake ok pq true remote %d bytes\n", len(peer.RemoteStaticPK))
+	}
+}
+
+// initiatorNext sends the next payload, or ends after the last echo.
+func initiatorNext() { global echoPayloadIndex, peerDone, peerFailed, peer, echoReceived
+	if echoPayloadIndex == 3 {
+		peerDone = true
+		return
+	}
+	var frames []ui8
+	var sealed bool
+	frames, sealed = noise.TransportWrite(&peer, echoPayload(echoPayloadIndex))
+	if !sealed {
+		peerFailed = true
+		return
+	}
+	echoReceived = []ui8{}
+	peerSend(frames)
+}
+
+// peerFrameTake handles one frame body.
+func peerFrameTake(body []ui8) { global peer, peerFailed, echoReceived, echoPayloadIndex, echoTotal
+	if !noise.HandshakeFinished(&peer) {
+		if !noise.HandshakeMessageRead(&peer, body) {
+			printf("handshake read failed at message %d\n", peer.MessageIndex)
+			peerFailed = true
+			return
+		}
+		if noise.HandshakeFinished(&peer) {
+			printf("handshake ok pq true remote %d bytes\n", len(peer.RemoteStaticPK))
+			return
+		}
+		peerHandshakeWrite()
+		if peer.Initiator && noise.HandshakeFinished(&peer) {
+			initiatorNext()
+		}
+		return
+	}
+	var payload []ui8
+	var opened bool
+	payload, opened = noise.TransportOpen(&peer, body)
+	if !opened {
+		printf("frame did not open\n")
+		peerFailed = true
+		return
+	}
+	if !peer.Initiator {
+		var frames []ui8
+		var sealed bool
+		frames, sealed = noise.TransportWrite(&peer, payload)
+		echoTotal = echoTotal + len(payload)
+		peerSend(frames)
+		return
+	}
+	echoReceived = bytesConcatenation(echoReceived, payload)
+	var want []ui8 = echoPayload(echoPayloadIndex)
+	if len(echoReceived) < len(want) {
+		return
+	}
+	if !bytesEqual(echoReceived, want) {
+		printf("echo %d differs\n", echoPayloadIndex+1)
+		peerFailed = true
+		return
+	}
+	printf("echo %d ok %d bytes\n", echoPayloadIndex+1, len(want))
+	echoPayloadIndex = echoPayloadIndex + 1
+	initiatorNext()
+}
+
+// peerDataTake adds what arrived to the stream and takes its whole frames.
+func peerDataTake(handle i32, message i32) { global socketBuffer, peerStream, peerFailed
+	var length i32 = net.Read(handle, message, socketBuffer, 0)
+	for i := 0; i < length; i++ {
+		peerStream = append(peerStream, socketBuffer[i])
+	}
+	var body []ui8
+	var consumed i32 = 1
+	for consumed > 0 && !peerFailed {
+		body, consumed = noise.RawFrameNext(peerStream)
+		if consumed < 0 {
+			printf("frame length over the dmsg maximum\n")
+			peerFailed = true
+		}
+		if consumed > 0 {
+			peerStream = bytesDrop(peerStream, consumed)
+			peerFrameTake(body)
+		}
+	}
+}
+
+func main() { global peer, peerHandle, peerFailed, peerDone, echoTotal
+	var role str = argumentText(0)
+	var port i32 = string.ParseDecimalI32(argumentText(1))
+	var initiator bool = string.EqualityByByteValue(role, "initiate")
+	var listener i32
+	if initiator {
+		peer = noise.HandshakeInitiatorNew(noisevectors.InitiatorStaticSK(), noisevectors.ResponderStaticPK())
+		peerHandle = net.TCPDial("127.0.0.1", port)
+	} else {
+		peer = noise.HandshakeResponderNew(noisevectors.ResponderStaticSK())
+		listener = net.TCPListen("127.0.0.1", port)
+	}
+	var handle i32
+	var trigger i32
+	var message i32
+	var detail i32
+	var count i32
+	var connected bool
+	for !peerDone && !peerFailed && net.Clock() < 30000L {
+		count = net.Update(1000)
+		for i := 0; i < count; i++ {
+			handle, trigger, message, detail = net.ReadyNext()
+			if trigger == net.TriggerListening {
+				printf("listening %d\n", detail)
+			}
+			if trigger == net.TriggerAccepted && !connected {
+				peerHandle = detail
+				connected = true
+			}
+			if trigger == net.TriggerConnected && handle == peerHandle {
+				connected = true
+				peerHandshakeWrite()
+			}
+			if trigger == net.TriggerData && handle == peerHandle {
+				peerDataTake(handle, message)
+			}
+			if trigger == net.TriggerClosed && handle == peerHandle {
+				if !initiator && noise.HandshakeFinished(&peer) {
+					printf("echoed %d bytes\n", echoTotal)
+					peerDone = true
+				} else {
+					printf("peer closed early\n")
+					peerFailed = true
+				}
+			}
+			if trigger == net.TriggerError {
+				printf("socket error %d\n", detail)
+				peerFailed = true
+			}
+		}
+		peerFlush()
+	}
+	if initiator && peerDone {
+		// Let the last writes go out before the close.
+		count = net.Update(0)
+		var closed bool = net.Close(peerHandle)
+		count = net.Update(100)
+	}
+	if !peerDone && !peerFailed {
+		printf("timed out\n")
+	}
+	test(peerDone && !peerFailed, true, "the CX noise peer talked to the Go one")
+}
