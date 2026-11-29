@@ -130,6 +130,68 @@ func main() { global vectorMismatchCount
 	payload, opened = noise.TransportOpen(&initiator, body)
 	vectorCheck("responder payload 1", payload, noisevectors.ResponderPayload1())
 
+
+	// The window frames arrive out of order, replayed, too old and forged;
+	// CX opens exactly the ones DecryptWithNonceWindow opened.
+	var window noise.NonceWindow = noise.NonceWindowNew()
+	var windowOpened []ui8
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody1())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_1", payload, noisevectors.WindowPayload1())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody2())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_2", payload, noisevectors.WindowPayload2())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody3())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody4())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_4", payload, noisevectors.WindowPayload4())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody5())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_5", payload, noisevectors.WindowPayload5())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody6())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_6", payload, noisevectors.WindowPayload6())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody7())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody8())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody9())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody10())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_10", payload, noisevectors.WindowPayload10())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody11())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_11", payload, noisevectors.WindowPayload11())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody12())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_12", payload, noisevectors.WindowPayload12())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody13())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_13", payload, noisevectors.WindowPayload13())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody14())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody15())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_15", payload, noisevectors.WindowPayload15())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody16())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_16", payload, noisevectors.WindowPayload16())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody17())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_17", payload, noisevectors.WindowPayload17())
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody18())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody19())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody20())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	payload, opened = noise.TransportOpenNonceWindow(&responder, &window, noisevectors.WindowBody21())
+	windowOpened = append(windowOpened, windowOpenedByte(opened))
+	vectorCheck("window_payload_21", payload, noisevectors.WindowPayload21())
+	vectorCheck("window_opened", windowOpened, noisevectors.WindowOpened())
+
 	printf("%d mismatches\n", vectorMismatchCount)
 	test(vectorMismatchCount, 0, "the CX noise layer makes the Go bytes")
 }
@@ -138,5 +200,11 @@ func main() { global vectorMismatchCount
 func bytesDrop(source []ui8, count i32) (out []ui8) {
 	for i := count; i < len(source); i++ {
 		out = append(out, source[i])
+	}
+}
+
+func windowOpenedByte(opened bool) (value ui8) {
+	if opened {
+		value = 1UB
 	}
 }

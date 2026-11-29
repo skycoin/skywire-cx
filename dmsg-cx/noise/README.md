@@ -43,6 +43,7 @@ all call.
 | Handshake frame | 2 byte big endian length, then the message | `read_writer.go` `WriteRawFrame` |
 | Transport frame | 2 byte big endian length, 8 byte big endian nonce, sealed payload with its 16 byte tag. A frame holds at most 4070 bytes of payload and its length at most 4094 | `read_writer.go`, `noise.go` `encryptAppend` |
 | Nonces | the sender's counter starts at 1 and goes up by one per frame. The receiver refuses a nonce that is not above the last one it opened | `noise.go` `decryptAppend` |
+| Nonce window | a session reads its signed objects with `DecryptWithNonceWindow`: 1024 nonces below the highest are accepted once each, in any order. Zero, a replay and an older nonce are refused. The nonce is recorded before the tag is checked | `nonce_window.go`, `noise.go` |
 | Keys | the static key pair is the visor's `cipher.PubKey` and `cipher.SecKey`. The ephemeral keys come from a pool of `secp256k1.GenerateKeyPair` | `dh.go` `keypairPool` |
 
 The message sizes follow: message 1 is 33 + 1184 + 16 = 1233 bytes, message
