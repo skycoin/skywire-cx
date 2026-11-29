@@ -1,0 +1,85 @@
+# skywire-cx report
+
+This report records what skywire-cx has ported from Go to CX, how each part
+was checked against the Go implementation, and what is still missing. It
+has one section for dmsg-cx and one for skywire-cx. Charts, when there are
+any, are separate PNG files in `report/`, one chart per image.
+
+The oracle is skywire's Go code. A CX part counts as ported only when it
+makes the same bytes as the Go code it replaces.
+
+## dmsg-cx
+
+dmsg-cx is the CX port of the dmsg wire protocol. The order of work is the
+noise layer, then frames and the client session, then discovery. Milestone
+1 is a CX client that joins the real dmsg network.
+
+### Ported
+
+| Part | Status | Folder |
+| --- | --- | --- |
+| Noise handshake (XK, secp256k1, ChaCha20-Poly1305, SHA-256, ML-KEM-768 hybrid) | ported, byte identical | `dmsg-cx/noise` |
+| Noise transport frames (length prefix, nonce, AEAD) | ported, byte identical | `dmsg-cx/noise` |
+| Session signed objects and the nonce window | not started | |
+| Stream multiplexing (yamux, smux) | not started | |
+| Discovery client | not started | |
+
+The noise parameters dmsg uses are listed in
+[dmsg-cx/noise/README.md](dmsg-cx/noise/README.md).
+
+### Test results
+
+The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
+`dmsg-cx/noise/oracle`.
+
+- The vector test, `make test-noise-vectors`, compares 28 values. CX makes
+  the three handshake messages (1233, 1137 and 65 bytes), the ML-KEM
+  ciphertext and shared key, the channel binding, both transport keys and
+  the five transport frames byte for byte as Go makes them. It opens the Go
+  frames and refuses a replayed one. 0 mismatches.
+- The interop test, `make test-noise-interop`, runs over TCP on localhost
+  with random ephemeral and ML-KEM keys. A CX initiator completes the
+  handshake with a Go responder, and a Go initiator with a CX responder,
+  both with the post-quantum hybrid active. In each direction the
+  initiator sends payloads of 24, 5000 and 3 bytes and checks the echo.
+  The 5000 byte payload spans two frames. Both directions pass.
+- `make check-noise-vectors` regenerates the vectors from the Go code and
+  fails when they differ from the committed ones.
+
+### Gaps closed in skycoin-cx
+
+The CX cipher library had BLAKE3, secp256k1 signatures and random key
+pairs. dmsg needs the primitives below as well, and
+[skycoin-cx#643](https://github.com/skycoin/skycoin-cx/pull/643) added them
+as opcodes 984 to 994.
+
+| Primitive | Opcode |
+| --- | --- |
+| SHA-256 | `cipher.Sha256OfBytes` |
+| HMAC-SHA256 | `cipher.HmacSha256OfBytes` |
+| ChaCha20-Poly1305 | `cipher.ChaCha20Poly1305Seal`, `cipher.ChaCha20Poly1305Open` |
+| secp256k1 public key of a secret key | `cipher.PubKeyOfSecKey` |
+| secp256k1 ECDH as Skycoin hashes it | `cipher.EcdhSharedSecret` |
+| ML-KEM-768 | `cipher.MlKem768KeyPairGenerate`, `cipher.MlKem768EncapsulationKeyOfSeed`, `cipher.MlKem768Encapsulate`, `cipher.MlKem768EncapsulateDerandomized`, `cipher.MlKem768Decapsulate` |
+
+HKDF is two HMAC calls and the Noise state machine is CX, in
+`dmsg-cx/noise/noise.cx`.
+
+### Gaps that remain
+
+- The cipher functions take slices, so they run on the old loop and in a
+  core, not on the vm or in a native executable. The noise package runs on
+  the old loop.
+- CX has no constants, so the frame limits are globals.
+- The session reads its signed objects with a nonce window that accepts
+  frames out of order (`DecryptWithNonceWindow`). `noise.TransportOpen`
+  accepts only increasing nonces, as the ReadWriter does. The window is the
+  first piece of the next step.
+- The next step also needs the signed object format, stream multiplexing
+  (yamux or smux, whichever the servers negotiate), and the dmsg discovery
+  HTTP client to find servers.
+
+## skywire-cx
+
+skywire-cx is the CX port of skywire. It imports dmsg-cx. Nothing is ported
+yet.

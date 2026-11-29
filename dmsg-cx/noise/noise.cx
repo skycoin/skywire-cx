@@ -1,0 +1,511 @@
+// Package noise is the dmsg noise layer in CX: the handshake
+// Noise_XK_Secp256k1_ChaChaPoly_SHA256 with the ML-KEM-768 hybrid of skywire
+// pkg/dmsg/noise, and the frames of its ReadWriter. The state machine is CX;
+// every cryptographic primitive is a sys/cipher opcode (skycoin-cx#643).
+// See dmsg-cx/noise/README.md for the parameters and their Go sources.
+package noise
+
+import "sys/cipher"
+import "sys/string"
+
+// HandshakeMessageCount is the number of XK messages: -> e, es; <- e, ee; -> s, se.
+var HandshakeMessageCount i32 = 3
+
+// RawFrameLengthMax is the largest length prefix dmsg accepts, maxFrameSize
+// 4096 minus the 2 byte prefix (pkg/dmsg/noise/read_writer.go).
+var RawFrameLengthMax i32 = 4094
+
+// TransportPayloadMax is the largest plaintext of one transport frame,
+// maxFrameSize 4096 minus the prefix, the 8 byte nonce and the 16 byte tag.
+var TransportPayloadMax i32 = 4070
+
+// HandshakeState is one side of a handshake and, once it finishes, of the
+// transport. Every slice in it is owned by the state and never appended to.
+type HandshakeState struct {
+	Initiator    bool
+	MessageIndex i32
+	Failed       bool
+
+	LocalStaticPK      []ui8
+	LocalStaticSK      []ui8
+	LocalEphemeralPK   []ui8
+	LocalEphemeralSK   []ui8
+	RemoteStaticPK     []ui8
+	RemoteEphemeralPK  []ui8
+
+	// The symmetric state of the Noise specification, section 5.2.
+	ChainingKey []ui8
+	Hash        []ui8
+	CipherKey   []ui8
+	CipherNonce ui64
+	CipherKeyed bool
+
+	// The ML-KEM-768 hybrid. MlkemSeed is the initiator's decapsulation key
+	// and MlkemRandom the responder's encapsulation randomness; both are
+	// empty in a real handshake, which then takes random ones.
+	MlkemSeed             []ui8
+	MlkemRandom           []ui8
+	MlkemEncapsulationKey []ui8
+	MlkemCiphertext       []ui8
+	MlkemSharedKey        []ui8
+
+	ChannelBinding        []ui8
+	TransportSendKey      []ui8
+	TransportReceiveKey   []ui8
+	TransportSendNonce    ui64
+	TransportReceiveNonce ui64
+}
+
+// bytesConcatenation returns a new slice holding first and then second. CX
+// append may grow its input in place, so new slices are always built from nil.
+func bytesConcatenation(first []ui8, second []ui8) (out []ui8) {
+	for i := 0; i < len(first); i++ {
+		out = append(out, first[i])
+	}
+	for i := 0; i < len(second); i++ {
+		out = append(out, second[i])
+	}
+}
+
+// bytesRange returns a new slice of the length bytes of source from start on.
+func bytesRange(source []ui8, start i32, length i32) (out []ui8) {
+	for i := 0; i < length; i++ {
+		out = append(out, source[start+i])
+	}
+}
+
+// bytesCopy returns a new slice holding source.
+func bytesCopy(source []ui8) (out []ui8) {
+	out = bytesRange(source, 0, len(source))
+}
+
+// bytesOfUint64BigEndian and bytesOfUint64LittleEndian return value as 8 bytes.
+func bytesOfUint64BigEndian(value ui64) (out []ui8) {
+	for i := 7; i >= 0; i-- {
+		out = append(out, ui64.ui8(value>>i32.ui64(i*8)))
+	}
+}
+
+func bytesOfUint64LittleEndian(value ui64) (out []ui8) {
+	for i := 0; i < 8; i++ {
+		out = append(out, ui64.ui8(value>>i32.ui64(i*8)))
+	}
+}
+
+// uint64OfBytesBigEndian reads 8 big endian bytes of source from start on.
+func uint64OfBytesBigEndian(source []ui8, start i32) (value ui64) {
+	for i := 0; i < 8; i++ {
+		value = value<<8UL + ui8.ui64(source[start+i])
+	}
+}
+
+// chachaNonceOfCounter is the 12 byte ChaCha20-Poly1305 nonce of flynn/noise
+// and dmsg's chachaPoly: 4 zero bytes and the counter little endian
+// (pkg/dmsg/noise/cipher.go).
+func chachaNonceOfCounter(counter ui64) (nonce []ui8) {
+	nonce = bytesConcatenation([]ui8{0UB, 0UB, 0UB, 0UB}, bytesOfUint64LittleEndian(counter))
+}
+
+// hkdfNoise is HKDF of the Noise specification section 4.3 with SHA-256,
+// returning two outputs (flynn/noise hkdf.go).
+func hkdfNoise(chainingKey []ui8, inputKeyMaterial []ui8) (first []ui8, second []ui8) {
+	var tempKey []ui8 = cipher.HmacSha256OfBytes(chainingKey, inputKeyMaterial)
+	first = cipher.HmacSha256OfBytes(tempKey, []ui8{1UB})
+	second = cipher.HmacSha256OfBytes(tempKey, bytesConcatenation(first, []ui8{2UB}))
+}
+
+// hkdfSha256Key is HKDF-SHA256 of RFC 5869 with a 32 byte output, the
+// combiner of pkg/dmsg/noise/pqhybrid.go combineHybridKey.
+func hkdfSha256Key(inputKeyMaterial []ui8, salt []ui8, info []ui8) (key []ui8) {
+	var pseudoRandomKey []ui8 = cipher.HmacSha256OfBytes(salt, inputKeyMaterial)
+	key = cipher.HmacSha256OfBytes(pseudoRandomKey, bytesConcatenation(info, []ui8{1UB}))
+}
+
+// dhSecp256k1 is dmsg's Secp256k1.DH: cipher.ECDH of Skycoin, the SHA-256
+// of the shared point, in a 33 byte output whose last byte is 0, as DHLen
+// is 33 (pkg/dmsg/noise/dh.go ecdh).
+func dhSecp256k1(secKey []ui8, pubKey []ui8) (output []ui8, derived bool) {
+	var secret []ui8
+	secret, derived = cipher.EcdhSharedSecret(pubKey, secKey)
+	if derived {
+		output = bytesConcatenation(secret, []ui8{0UB})
+	}
+}
+
+func symmetricMixHash(hs *HandshakeState, input []ui8) {
+	hs.Hash = cipher.Sha256OfBytes(bytesConcatenation(hs.Hash, input))
+}
+
+func symmetricMixKey(hs *HandshakeState, input []ui8) {
+	var chainingKey []ui8
+	var cipherKey []ui8
+	chainingKey, cipherKey = hkdfNoise(hs.ChainingKey, input)
+	hs.ChainingKey = chainingKey
+	hs.CipherKey = cipherKey
+	hs.CipherNonce = 0UL
+	hs.CipherKeyed = true
+}
+
+// symmetricMixDH mixes the DH of secKey and pubKey into the key.
+func symmetricMixDH(hs *HandshakeState, secKey []ui8, pubKey []ui8) {
+	var output []ui8
+	var derived bool
+	output, derived = dhSecp256k1(secKey, pubKey)
+	if !derived {
+		hs.Failed = true
+		return
+	}
+	symmetricMixKey(hs, output)
+}
+
+func symmetricEncryptAndHash(hs *HandshakeState, plaintext []ui8) (ciphertext []ui8) {
+	if !hs.CipherKeyed {
+		ciphertext = bytesCopy(plaintext)
+		symmetricMixHash(hs, plaintext)
+		return
+	}
+	var sealed bool
+	ciphertext, sealed = cipher.ChaCha20Poly1305Seal(hs.CipherKey, chachaNonceOfCounter(hs.CipherNonce), hs.Hash, plaintext)
+	if !sealed {
+		hs.Failed = true
+		return
+	}
+	hs.CipherNonce = hs.CipherNonce + 1UL
+	symmetricMixHash(hs, ciphertext)
+}
+
+func symmetricDecryptAndHash(hs *HandshakeState, ciphertext []ui8) (plaintext []ui8) {
+	if !hs.CipherKeyed {
+		plaintext = bytesCopy(ciphertext)
+		symmetricMixHash(hs, ciphertext)
+		return
+	}
+	var opened bool
+	plaintext, opened = cipher.ChaCha20Poly1305Open(hs.CipherKey, chachaNonceOfCounter(hs.CipherNonce), hs.Hash, ciphertext)
+	if !opened {
+		hs.Failed = true
+		return
+	}
+	hs.CipherNonce = hs.CipherNonce + 1UL
+	symmetricMixHash(hs, ciphertext)
+}
+
+// handshakeStateNew starts the symmetric state with the protocol name, the
+// empty prologue and the responder's static key, the XK pre-message.
+func handshakeStateNew(initiator bool, localStaticSK []ui8, responderStaticPK []ui8) (hs HandshakeState) {
+	hs.Initiator = initiator
+	hs.LocalStaticSK = bytesCopy(localStaticSK)
+	var derived bool
+	hs.LocalStaticPK, derived = cipher.PubKeyOfSecKey(localStaticSK)
+	if !derived {
+		hs.Failed = true
+	}
+	// The name is 36 bytes, longer than the hash, so it is hashed (section 5.2).
+	hs.Hash = cipher.Sha256OfBytes(string.BytesOfString("Noise_XK_Secp256k1_ChaChaPoly_SHA256"))
+	hs.ChainingKey = bytesCopy(hs.Hash)
+	symmetricMixHash(&hs, []ui8{})
+	symmetricMixHash(&hs, responderStaticPK)
+}
+
+// HandshakeInitiatorNew starts an initiator that knows the responder's
+// static key, as a dmsg client dialing a server.
+func HandshakeInitiatorNew(localStaticSK []ui8, remoteStaticPK []ui8) (hs HandshakeState) {
+	hs = handshakeStateNew(true, localStaticSK, remoteStaticPK)
+	hs.RemoteStaticPK = bytesCopy(remoteStaticPK)
+}
+
+// HandshakeResponderNew starts a responder, as a dmsg server.
+func HandshakeResponderNew(localStaticSK []ui8) (hs HandshakeState) {
+	var pubKey []ui8
+	var derived bool
+	pubKey, derived = cipher.PubKeyOfSecKey(localStaticSK)
+	hs = handshakeStateNew(false, localStaticSK, pubKey)
+}
+
+// HandshakeEphemeralSet fixes the ephemeral key, for test vectors only.
+func HandshakeEphemeralSet(hs *HandshakeState, secKey []ui8) {
+	var derived bool
+	hs.LocalEphemeralSK = bytesCopy(secKey)
+	hs.LocalEphemeralPK, derived = cipher.PubKeyOfSecKey(secKey)
+	if !derived {
+		hs.Failed = true
+	}
+}
+
+// HandshakeMlkemSeedSet fixes the initiator's ML-KEM-768 key, and
+// HandshakeMlkemRandomSet the responder's encapsulation, for test vectors only.
+func HandshakeMlkemSeedSet(hs *HandshakeState, seed []ui8) {
+	hs.MlkemSeed = bytesCopy(seed)
+}
+
+func HandshakeMlkemRandomSet(hs *HandshakeState, random []ui8) {
+	hs.MlkemRandom = bytesCopy(random)
+}
+
+// HandshakeFinished reports whether all three messages went through.
+func HandshakeFinished(hs *HandshakeState) (finished bool) { global HandshakeMessageCount
+	finished = hs.MessageIndex == HandshakeMessageCount
+}
+
+// HandshakeWriterTurn reports whether the next message is ours to write.
+func HandshakeWriterTurn(hs *HandshakeState) (writer bool) {
+	if HandshakeFinished(hs) || hs.Failed {
+		return
+	}
+	var even bool = hs.MessageIndex%2 == 0
+	writer = even == hs.Initiator
+}
+
+// handshakeEphemeralTake makes the ephemeral key unless one was set.
+func handshakeEphemeralTake(hs *HandshakeState) {
+	if len(hs.LocalEphemeralSK) == 0 {
+		hs.LocalEphemeralPK, hs.LocalEphemeralSK = cipher.KeyPairGenerate()
+	}
+}
+
+// handshakeMlkemOffer returns the initiator's ML-KEM-768 encapsulation key,
+// the payload of message 1 (noise.go pqOfferPayload).
+func handshakeMlkemOffer(hs *HandshakeState) (encapsulationKey []ui8) {
+	var derived bool
+	if len(hs.MlkemSeed) == 0 {
+		hs.MlkemEncapsulationKey, hs.MlkemSeed = cipher.MlKem768KeyPairGenerate()
+	} else {
+		hs.MlkemEncapsulationKey, derived = cipher.MlKem768EncapsulationKeyOfSeed(hs.MlkemSeed)
+		if !derived {
+			hs.Failed = true
+		}
+	}
+	encapsulationKey = hs.MlkemEncapsulationKey
+}
+
+// handshakeMlkemAccept encapsulates to the initiator's key, as
+// pqHandlePeerPayload does for the responder. dmsg refuses a handshake
+// without the hybrid, so a payload of another size fails here.
+func handshakeMlkemAccept(hs *HandshakeState, encapsulationKey []ui8) {
+	var encapsulated bool
+	if len(encapsulationKey) != 1184 {
+		hs.Failed = true
+		return
+	}
+	hs.MlkemEncapsulationKey = bytesCopy(encapsulationKey)
+	if len(hs.MlkemRandom) == 0 {
+		hs.MlkemSharedKey, hs.MlkemCiphertext, encapsulated = cipher.MlKem768Encapsulate(encapsulationKey)
+	} else {
+		hs.MlkemSharedKey, hs.MlkemCiphertext, encapsulated = cipher.MlKem768EncapsulateDerandomized(encapsulationKey, hs.MlkemRandom)
+	}
+	if !encapsulated {
+		hs.Failed = true
+	}
+}
+
+// handshakeMlkemFinish decapsulates the responder's ciphertext.
+func handshakeMlkemFinish(hs *HandshakeState, ciphertext []ui8) {
+	var decapsulated bool
+	if len(ciphertext) != 1088 {
+		hs.Failed = true
+		return
+	}
+	hs.MlkemCiphertext = bytesCopy(ciphertext)
+	hs.MlkemSharedKey, decapsulated = cipher.MlKem768Decapsulate(hs.MlkemSeed, ciphertext)
+	if !decapsulated {
+		hs.Failed = true
+	}
+}
+
+// handshakeSplit derives the transport keys after message 3. flynn/noise
+// Split gives k1 and k2; dmsg's initiator encrypts with k2 and the
+// responder with k1 (noise.go MakeHandshakeMessage and
+// ProcessHandshakeMessage). Each is then combined with the ML-KEM secret
+// under the handshake hash (noise.go applyHybrid).
+func handshakeSplit(hs *HandshakeState) {
+	if len(hs.MlkemSharedKey) != 32 {
+		// noise.go errClassicalOnly: a handshake without the hybrid is refused.
+		hs.Failed = true
+		return
+	}
+	var first []ui8
+	var second []ui8
+	first, second = hkdfNoise(hs.ChainingKey, []ui8{})
+	hs.ChannelBinding = bytesCopy(hs.Hash)
+	var info []ui8 = string.BytesOfString("skywire-pq-hybrid-v1")
+	var initiatorKey []ui8 = hkdfSha256Key(bytesConcatenation(second, hs.MlkemSharedKey), hs.ChannelBinding, info)
+	var responderKey []ui8 = hkdfSha256Key(bytesConcatenation(first, hs.MlkemSharedKey), hs.ChannelBinding, info)
+	if hs.Initiator {
+		hs.TransportSendKey = initiatorKey
+		hs.TransportReceiveKey = responderKey
+	} else {
+		hs.TransportSendKey = responderKey
+		hs.TransportReceiveKey = initiatorKey
+	}
+	hs.TransportSendNonce = 0UL
+	hs.TransportReceiveNonce = 0UL
+}
+
+// HandshakeMessageWrite returns the next handshake message, without its
+// length prefix. written is false out of turn or after a failure.
+func HandshakeMessageWrite(hs *HandshakeState) (message []ui8, written bool) {
+	if !HandshakeWriterTurn(hs) {
+		return
+	}
+	var payload []ui8
+	if hs.MessageIndex == 0 {
+		// -> e, es
+		handshakeEphemeralTake(hs)
+		message = bytesCopy(hs.LocalEphemeralPK)
+		symmetricMixHash(hs, hs.LocalEphemeralPK)
+		symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteStaticPK)
+		payload = handshakeMlkemOffer(hs)
+	}
+	if hs.MessageIndex == 1 {
+		// <- e, ee
+		handshakeEphemeralTake(hs)
+		message = bytesCopy(hs.LocalEphemeralPK)
+		symmetricMixHash(hs, hs.LocalEphemeralPK)
+		symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteEphemeralPK)
+		payload = hs.MlkemCiphertext
+	}
+	if hs.MessageIndex == 2 {
+		// -> s, se
+		message = symmetricEncryptAndHash(hs, hs.LocalStaticPK)
+		symmetricMixDH(hs, hs.LocalStaticSK, hs.RemoteEphemeralPK)
+	}
+	message = bytesConcatenation(message, symmetricEncryptAndHash(hs, payload))
+	hs.MessageIndex = hs.MessageIndex + 1
+	if HandshakeFinished(hs) {
+		handshakeSplit(hs)
+	}
+	written = !hs.Failed
+}
+
+// HandshakeMessageRead reads the next handshake message, without its length
+// prefix. read is false out of turn, for a short message, a tag that does
+// not verify or a missing hybrid.
+func HandshakeMessageRead(hs *HandshakeState, message []ui8) (read bool) {
+	if HandshakeFinished(hs) || hs.Failed || HandshakeWriterTurn(hs) {
+		return
+	}
+	var offset i32
+	if hs.MessageIndex == 0 || hs.MessageIndex == 1 {
+		if len(message) < 33+16 {
+			hs.Failed = true
+			return
+		}
+		hs.RemoteEphemeralPK = bytesRange(message, 0, 33)
+		offset = 33
+		symmetricMixHash(hs, hs.RemoteEphemeralPK)
+		if hs.MessageIndex == 0 {
+			// -> e, es as the responder
+			symmetricMixDH(hs, hs.LocalStaticSK, hs.RemoteEphemeralPK)
+		} else {
+			// <- e, ee as the initiator
+			symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteEphemeralPK)
+		}
+	}
+	if hs.MessageIndex == 2 {
+		// -> s, se as the responder
+		if len(message) < 33+16+16 {
+			hs.Failed = true
+			return
+		}
+		hs.RemoteStaticPK = symmetricDecryptAndHash(hs, bytesRange(message, 0, 33+16))
+		offset = 33 + 16
+		if hs.Failed {
+			return
+		}
+		symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteStaticPK)
+	}
+	if hs.Failed {
+		return
+	}
+	var payload []ui8 = symmetricDecryptAndHash(hs, bytesRange(message, offset, len(message)-offset))
+	if hs.Failed {
+		return
+	}
+	if hs.MessageIndex == 0 {
+		handshakeMlkemAccept(hs, payload)
+	}
+	if hs.MessageIndex == 1 {
+		handshakeMlkemFinish(hs, payload)
+	}
+	hs.MessageIndex = hs.MessageIndex + 1
+	if HandshakeFinished(hs) {
+		handshakeSplit(hs)
+	}
+	read = !hs.Failed
+}
+
+// RawFrameWrap prefixes body with its length, 2 bytes big endian
+// (read_writer.go WriteRawFrame). Handshake messages travel this way.
+func RawFrameWrap(body []ui8) (frame []ui8) {
+	var length i32 = len(body)
+	frame = bytesConcatenation([]ui8{i32.ui8(length / 256), i32.ui8(length % 256)}, body)
+}
+
+// RawFrameNext returns the body of the first whole frame of stream and the
+// bytes it takes. consumed is 0 while the frame is incomplete and -1 for a
+// length over RawFrameLengthMax, which dmsg refuses (ReadRawFrame).
+func RawFrameNext(stream []ui8) (body []ui8, consumed i32) { global RawFrameLengthMax
+	if len(stream) < 2 {
+		return
+	}
+	var length i32 = ui8.i32(stream[0])*256 + ui8.i32(stream[1])
+	if length > RawFrameLengthMax {
+		consumed = -1
+		return
+	}
+	if len(stream) < 2+length {
+		return
+	}
+	body = bytesRange(stream, 2, length)
+	consumed = 2 + length
+}
+
+// TransportSeal returns one transport frame of payload, at most
+// TransportPayloadMax bytes: the length prefix, the nonce 8 bytes big endian
+// and the sealed payload. The first nonce is 1 (noise.go encryptAppend).
+func TransportSeal(hs *HandshakeState, payload []ui8) (frame []ui8, sealed bool) { global TransportPayloadMax
+	if !HandshakeFinished(hs) || hs.Failed || len(payload) > TransportPayloadMax {
+		return
+	}
+	hs.TransportSendNonce = hs.TransportSendNonce + 1UL
+	var ciphertext []ui8
+	ciphertext, sealed = cipher.ChaCha20Poly1305Seal(hs.TransportSendKey, chachaNonceOfCounter(hs.TransportSendNonce), []ui8{}, payload)
+	if !sealed {
+		return
+	}
+	frame = RawFrameWrap(bytesConcatenation(bytesOfUint64BigEndian(hs.TransportSendNonce), ciphertext))
+}
+
+// TransportWrite returns the frames of payload of any length, cut every
+// TransportPayloadMax bytes as ReadWriter.Write cuts it.
+func TransportWrite(hs *HandshakeState, payload []ui8) (frames []ui8, sealed bool) { global TransportPayloadMax
+	var start i32
+	sealed = true
+	for start < len(payload) && sealed {
+		var length i32 = len(payload) - start
+		if length > TransportPayloadMax {
+			length = TransportPayloadMax
+		}
+		var frame []ui8
+		frame, sealed = TransportSeal(hs, bytesRange(payload, start, length))
+		frames = bytesConcatenation(frames, frame)
+		start = start + length
+	}
+}
+
+// TransportOpen returns the payload of a frame body, the frame without its
+// length prefix. A nonce not above the last one opened is refused, as
+// decryptAppend refuses it.
+func TransportOpen(hs *HandshakeState, body []ui8) (payload []ui8, opened bool) {
+	if !HandshakeFinished(hs) || hs.Failed || len(body) < 8+16 {
+		return
+	}
+	var nonce ui64 = uint64OfBytesBigEndian(body, 0)
+	if nonce <= hs.TransportReceiveNonce {
+		return
+	}
+	payload, opened = cipher.ChaCha20Poly1305Open(hs.TransportReceiveKey, chachaNonceOfCounter(nonce), []ui8{}, bytesRange(body, 8, len(body)-8))
+	if opened {
+		hs.TransportReceiveNonce = nonce
+	}
+}

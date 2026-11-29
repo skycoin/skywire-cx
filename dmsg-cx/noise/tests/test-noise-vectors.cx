@@ -1,0 +1,142 @@
+// The vector test: CX makes the handshake messages, transport keys and
+// frames of noise-vectors.cx, which skywire's Go code made with the same
+// fixed keys (dmsg-cx/noise/oracle). Run from the repository root:
+//
+//	cx --enable=cipher dmsg-cx/noise/noise.cx dmsg-cx/noise/tests/noise-vectors.cx dmsg-cx/noise/tests/test-noise-vectors.cx
+package main
+
+import "noise"
+import "noisevectors"
+import "sys/string"
+
+var vectorMismatchCount i32
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+func bytesConcatenation(first []ui8, second []ui8) (out []ui8) {
+	for i := 0; i < len(first); i++ {
+		out = append(out, first[i])
+	}
+	for i := 0; i < len(second); i++ {
+		out = append(out, second[i])
+	}
+}
+
+// vectorCheck prints whether got is the Go vector want.
+func vectorCheck(name str, got []ui8, want []ui8) { global vectorMismatchCount
+	if bytesEqual(got, want) {
+		printf("match %s %d bytes\n", name, len(got))
+		return
+	}
+	printf("MISMATCH %s: %d bytes, Go has %d\n", name, len(got), len(want))
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func boolCheck(name str, value bool) { global vectorMismatchCount
+	if value {
+		printf("match %s\n", name)
+		return
+	}
+	printf("MISMATCH %s\n", name)
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func main() { global vectorMismatchCount
+	var initiator noise.HandshakeState = noise.HandshakeInitiatorNew(noisevectors.InitiatorStaticSK(), noisevectors.ResponderStaticPK())
+	var responder noise.HandshakeState = noise.HandshakeResponderNew(noisevectors.ResponderStaticSK())
+	vectorCheck("initiator_static_pk", initiator.LocalStaticPK, noisevectors.InitiatorStaticPK())
+	vectorCheck("responder_static_pk", responder.LocalStaticPK, noisevectors.ResponderStaticPK())
+	noise.HandshakeEphemeralSet(&initiator, noisevectors.InitiatorEphemeralSK())
+	noise.HandshakeEphemeralSet(&responder, noisevectors.ResponderEphemeralSK())
+	noise.HandshakeMlkemSeedSet(&initiator, noisevectors.MlkemSeed())
+	noise.HandshakeMlkemRandomSet(&responder, noisevectors.MlkemRandom())
+
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWrite(&initiator)
+	boolCheck("message 1 written", written)
+	vectorCheck("handshake_message_1", message, noisevectors.HandshakeMessage1())
+	boolCheck("message 1 read", noise.HandshakeMessageRead(&responder, noisevectors.HandshakeMessage1()))
+	vectorCheck("mlkem_ciphertext", responder.MlkemCiphertext, noisevectors.MlkemCiphertext())
+
+	message, written = noise.HandshakeMessageWrite(&responder)
+	boolCheck("message 2 written", written)
+	vectorCheck("handshake_message_2", message, noisevectors.HandshakeMessage2())
+	boolCheck("message 2 read", noise.HandshakeMessageRead(&initiator, noisevectors.HandshakeMessage2()))
+	vectorCheck("mlkem_shared_key", initiator.MlkemSharedKey, noisevectors.MlkemSharedKey())
+
+	message, written = noise.HandshakeMessageWrite(&initiator)
+	boolCheck("message 3 written", written)
+	vectorCheck("handshake_message_3", message, noisevectors.HandshakeMessage3())
+	boolCheck("message 3 read", noise.HandshakeMessageRead(&responder, noisevectors.HandshakeMessage3()))
+	boolCheck("both finished", noise.HandshakeFinished(&initiator) && noise.HandshakeFinished(&responder))
+	vectorCheck("responder learned initiator_static_pk", responder.RemoteStaticPK, noisevectors.InitiatorStaticPK())
+
+	vectorCheck("channel_binding", initiator.ChannelBinding, noisevectors.ChannelBinding())
+	vectorCheck("transport_key_initiator_to_responder", initiator.TransportSendKey, noisevectors.TransportKeyInitiatorToResponder())
+	vectorCheck("transport_key_responder_to_initiator", initiator.TransportReceiveKey, noisevectors.TransportKeyResponderToInitiator())
+	vectorCheck("responder send key", responder.TransportSendKey, noisevectors.TransportKeyResponderToInitiator())
+
+	// Frames are written payload by payload, as ReadWriter.Write is called.
+	var frames []ui8
+	var sealed bool
+	var initiatorFrames []ui8
+	frames, sealed = noise.TransportWrite(&initiator, noisevectors.InitiatorPayload1())
+	initiatorFrames = bytesConcatenation(initiatorFrames, frames)
+	frames, sealed = noise.TransportWrite(&initiator, noisevectors.InitiatorPayload2())
+	initiatorFrames = bytesConcatenation(initiatorFrames, frames)
+	vectorCheck("initiator frames 1 to 3", initiatorFrames, bytesConcatenation(bytesConcatenation(noisevectors.InitiatorFrame1(), noisevectors.InitiatorFrame2()), noisevectors.InitiatorFrame3()))
+
+	var responderFrames []ui8
+	frames, sealed = noise.TransportWrite(&responder, noisevectors.ResponderPayload1())
+	responderFrames = bytesConcatenation(responderFrames, frames)
+	frames, sealed = noise.TransportWrite(&responder, noisevectors.ResponderPayload2())
+	responderFrames = bytesConcatenation(responderFrames, frames)
+	vectorCheck("responder frames 1 and 2", responderFrames, bytesConcatenation(noisevectors.ResponderFrame1(), noisevectors.ResponderFrame2()))
+
+	// The Go frames open in CX, and a replayed frame does not.
+	var stream []ui8 = initiatorFrames
+	var received []ui8
+	var body []ui8
+	var consumed i32 = 1
+	var payload []ui8
+	var opened bool
+	var frameCount i32
+	for consumed > 0 {
+		body, consumed = noise.RawFrameNext(stream)
+		if consumed > 0 {
+			frameCount = frameCount + 1
+			payload, opened = noise.TransportOpen(&responder, body)
+			boolCheck(sprintf("responder opens frame %d", frameCount), opened)
+			received = bytesConcatenation(received, payload)
+			stream = bytesDrop(stream, consumed)
+		}
+	}
+	vectorCheck("initiator payloads", received, bytesConcatenation(noisevectors.InitiatorPayload1(), noisevectors.InitiatorPayload2()))
+	body, consumed = noise.RawFrameNext(noisevectors.InitiatorFrame1())
+	payload, opened = noise.TransportOpen(&responder, body)
+	boolCheck("replayed frame refused", !opened)
+	body, consumed = noise.RawFrameNext(noisevectors.ResponderFrame1())
+	payload, opened = noise.TransportOpen(&initiator, body)
+	vectorCheck("responder payload 1", payload, noisevectors.ResponderPayload1())
+
+	printf("%d mismatches\n", vectorMismatchCount)
+	test(vectorMismatchCount, 0, "the CX noise layer makes the Go bytes")
+}
+
+// bytesDrop returns a new slice of source without its first count bytes.
+func bytesDrop(source []ui8, count i32) (out []ui8) {
+	for i := count; i < len(source); i++ {
+		out = append(out, source[i])
+	}
+}
