@@ -1,0 +1,208 @@
+// Package http is the HTTP/1.1 client side that dmsg discovery lookups need
+// (https://www.rfc-editor.org/rfc/rfc9112): a GET request, and the parse of
+// its response with a Content-Length, chunked, or ended by the close. It
+// works on bytes, so the same code reads a response from TCP or from a dmsg
+// stream.
+package http
+
+import "sys/string"
+
+func bytesAppendString(out []ui8, text str) (result []ui8) {
+	var bytes []ui8 = string.BytesOfString(text)
+	result = out
+	for i := 0; i < len(bytes); i++ {
+		result = append(result, bytes[i])
+	}
+}
+
+// RequestGet returns a GET request for path on host. It asks the server to
+// close the connection after the response.
+func RequestGet(host str, path str) (request []ui8) {
+	request = bytesAppendString(request, "GET ")
+	request = bytesAppendString(request, path)
+	request = bytesAppendString(request, " HTTP/1.1\r\nHost: ")
+	request = bytesAppendString(request, host)
+	request = bytesAppendString(request, "\r\nUser-Agent: skywire-cx\r\nAccept: application/json\r\nConnection: close\r\n\r\n")
+}
+
+func byteLower(c ui8) (lower ui8) {
+	lower = c
+	if c >= 65UB && c <= 90UB {
+		lower = c + 32UB
+	}
+}
+
+// lineEnd returns the index of the CR LF at or after start, or -1.
+func lineEnd(bytes []ui8, start i32) (end i32) {
+	end = -1
+	for i := start; i+1 < len(bytes); i++ {
+		if bytes[i] == 13UB && bytes[i+1] == 10UB {
+			end = i
+			return
+		}
+	}
+}
+
+// headerValue returns the value of header name, matched without case, in
+// the line from start to end, and whether the line is that header.
+func headerValue(bytes []ui8, start i32, end i32, name str) (value str, found bool) {
+	var key []ui8 = string.BytesOfString(name)
+	if end-start <= len(key) || bytes[start+len(key)] != 58UB {
+		return
+	}
+	for i := 0; i < len(key); i++ {
+		if byteLower(bytes[start+i]) != byteLower(key[i]) {
+			return
+		}
+	}
+	var out []ui8
+	for i := start + len(key) + 1; i < end; i++ {
+		out = append(out, byteLower(bytes[i]))
+	}
+	value = string.TrimSurroundingWhitespace(string.StringOfBytes(out))
+	found = true
+}
+
+func decimalOfBytes(bytes []ui8, start i32, end i32) (value i32, parsed bool) {
+	if start >= end {
+		return
+	}
+	for i := start; i < end; i++ {
+		if bytes[i] < 48UB || bytes[i] > 57UB || value > 100000000 {
+			return
+		}
+		value = value*10 + ui8.i32(bytes[i]-48UB)
+	}
+	parsed = true
+}
+
+// chunkedBody decodes a chunked body from start on. complete is false while
+// the last chunk has not arrived.
+func chunkedBody(bytes []ui8, start i32) (body []ui8, complete bool, failed bool) {
+	var offset i32 = start
+	for true {
+		var end i32 = lineEnd(bytes, offset)
+		if end < 0 {
+			return
+		}
+		var size i32
+		var digits i32
+		for i := offset; i < end && bytes[i] != 59UB; i++ {
+			var c ui8 = byteLower(bytes[i])
+			var digit i32 = -1
+			if c >= 48UB && c <= 57UB {
+				digit = ui8.i32(c - 48UB)
+			} else if c >= 97UB && c <= 102UB {
+				digit = ui8.i32(c-97UB) + 10
+			}
+			if digit < 0 || size > 10000000 {
+				failed = true
+				return
+			}
+			size = size*16 + digit
+			digits = digits + 1
+		}
+		if digits == 0 {
+			failed = true
+			return
+		}
+		offset = end + 2
+		if size == 0 {
+			// The trailer section ends with an empty line.
+			for true {
+				end = lineEnd(bytes, offset)
+				if end < 0 {
+					return
+				}
+				if end == offset {
+					complete = true
+					return
+				}
+				offset = end + 2
+			}
+		}
+		if offset+size+2 > len(bytes) {
+			return
+		}
+		for i := 0; i < size; i++ {
+			body = append(body, bytes[offset+i])
+		}
+		offset = offset + size + 2
+	}
+}
+
+// ResponseParse parses the bytes of a response read so far. closed says
+// the connection has ended. complete is false while more bytes are needed;
+// failed is true for bytes that are not an HTTP/1.x response.
+func ResponseParse(bytes []ui8, closed bool) (status i32, body []ui8, complete bool, failed bool) {
+	var statusEnd i32 = lineEnd(bytes, 0)
+	if statusEnd < 0 {
+		failed = closed
+		return
+	}
+	// "HTTP/1.1 200 OK"
+	if statusEnd < 12 || bytes[0] != 72UB || bytes[4] != 47UB || bytes[8] != 32UB {
+		failed = true
+		return
+	}
+	var parsed bool
+	status, parsed = decimalOfBytes(bytes, 9, 12)
+	if !parsed {
+		failed = true
+		return
+	}
+	var contentLength i32 = -1
+	var chunked bool
+	var offset i32 = statusEnd + 2
+	for true {
+		var end i32 = lineEnd(bytes, offset)
+		if end < 0 {
+			failed = closed
+			return
+		}
+		if end == offset {
+			offset = end + 2
+			break
+		}
+		var value str
+		var found bool
+		value, found = headerValue(bytes, offset, end, "content-length")
+		if found {
+			var valueBytes []ui8 = string.BytesOfString(value)
+			contentLength, parsed = decimalOfBytes(valueBytes, 0, len(valueBytes))
+			if !parsed {
+				failed = true
+				return
+			}
+		}
+		value, found = headerValue(bytes, offset, end, "transfer-encoding")
+		if found && string.EqualityByByteValue(value, "chunked") {
+			chunked = true
+		}
+		offset = end + 2
+	}
+	if chunked {
+		body, complete, failed = chunkedBody(bytes, offset)
+		if !complete && closed {
+			failed = true
+		}
+		return
+	}
+	if contentLength >= 0 {
+		if len(bytes)-offset < contentLength {
+			failed = closed
+			return
+		}
+		for i := 0; i < contentLength; i++ {
+			body = append(body, bytes[offset+i])
+		}
+		complete = true
+		return
+	}
+	if closed {
+		for i := offset; i < len(bytes); i++ {
+			body = append(body, bytes[i])
+		}
+		complete = true
+	}
+}

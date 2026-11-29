@@ -1,0 +1,78 @@
+// The vector test of the discovery client's HTTP and JSON reading: raw
+// responses of Go's net/http server, chunked and with a Content-Length, and
+// a JSON string with every escape Go's encoding/json makes. Run from the
+// repository root:
+//
+//	cx dmsg-cx/json/json.cx dmsg-cx/http/http.cx dmsg-cx/dmsg/tests/dmsg-vectors.cx dmsg-cx/disc/tests/test-disc-vectors.cx
+package main
+
+import "dmsgvectors"
+import "http"
+import "json"
+
+var vectorMismatchCount i32
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+func vectorCheck(name str, got []ui8, want []ui8) { global vectorMismatchCount
+	if bytesEqual(got, want) {
+		printf("match %s %d bytes\n", name, len(got))
+		return
+	}
+	printf("MISMATCH %s: %d bytes, Go has %d\n", name, len(got), len(want))
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func boolCheck(name str, value bool) { global vectorMismatchCount
+	if value {
+		printf("match %s\n", name)
+		return
+	}
+	printf("MISMATCH %s\n", name)
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func bytesPrefix(source []ui8, length i32) (out []ui8) {
+	for i := 0; i < length; i++ {
+		out = append(out, source[i])
+	}
+}
+
+func main() { global vectorMismatchCount
+	var status i32
+	var body []ui8
+	var complete bool
+	var failed bool
+	var chunked []ui8 = dmsgvectors.HttpResponseChunked()
+	status, body, complete, failed = http.ResponseParse(chunked, false)
+	boolCheck("chunked response complete before the close", status == 200 && complete && !failed)
+	vectorCheck("http_response_chunked_body", body, dmsgvectors.HttpResponseChunkedBody())
+	status, body, complete, failed = http.ResponseParse(bytesPrefix(chunked, len(chunked)-5), false)
+	boolCheck("cut chunked response waits for more", !complete && !failed)
+	status, body, complete, failed = http.ResponseParse(bytesPrefix(chunked, len(chunked)-5), true)
+	boolCheck("cut chunked response fails at the close", failed)
+	var length []ui8 = dmsgvectors.HttpResponseLength()
+	status, body, complete, failed = http.ResponseParse(length, false)
+	boolCheck("length response complete before the close", status == 200 && complete && !failed)
+	vectorCheck("http_response_length_body", body, dmsgvectors.HttpResponseLengthBody())
+	status, body, complete, failed = http.ResponseParse(bytesPrefix(length, 20), false)
+	boolCheck("cut status line waits for more", !complete && !failed)
+
+	boolCheck("escaped document parses", json.DocumentParse(dmsgvectors.JsonEscapedDocument()))
+	vectorCheck("json_escaped_value", json.ValueBytes(json.ObjectMember(0, "s")), dmsgvectors.JsonEscapedValue())
+	boolCheck("a missing member is -1", json.ObjectMember(0, "t") == -1)
+	boolCheck("objects without brackets do not parse", !json.DocumentParse(dmsgvectors.HttpResponseChunkedBody()))
+
+	printf("%d mismatches\n", vectorMismatchCount)
+	test(vectorMismatchCount, 0, "the discovery client reads Go's HTTP and JSON")
+}

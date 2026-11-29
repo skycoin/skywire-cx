@@ -2,10 +2,16 @@
 // oracle that dmsg-cx/dmsg must match.
 //
 //	oracle vectors -cx FILE  prints the signed object vectors, and writes them as CX
+//	oracle discovery        serves dmsg discovery on localhost and prints what the CX test must read
 //	oracle verify            reads "name pk-hex object-hex" lines and checks each signature
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"time"
+
 	"bufio"
 	"bytes"
 	"crypto/sha256"
@@ -19,6 +25,12 @@ import (
 	"net"
 	"os"
 	"strings"
+
+	"github.com/skycoin/skywire/pkg/dmsg/disc"
+	"github.com/skycoin/skywire/pkg/dmsg/disc/metrics"
+	discoveryapi "github.com/skycoin/skywire/pkg/dmsg/discovery/api"
+	"github.com/skycoin/skywire/pkg/dmsg/discovery/store"
+	"github.com/skycoin/skywire/pkg/logging"
 
 	skycoincipher "github.com/skycoin/skycoin/src/cipher"
 	"github.com/skycoin/skywire/pkg/cipher"
@@ -229,6 +241,9 @@ func vectorsRun(w io.Writer, cxPath string) error {
 		return err
 	}
 
+	if err := httpVectorsRun(p); err != nil {
+		return err
+	}
 	if cxPath == "" {
 		return nil
 	}
@@ -282,6 +297,7 @@ func main() {
 	}
 	flags := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	cxPath := flags.String("cx", "", "file the vectors command also writes as the CX package dmsgvectors")
+	listen := flags.String("listen", "127.0.0.1:0", "address the discovery command serves on")
 	keepPath := flags.String("keep", "", "vectors file whose still valid signatures the vectors command keeps")
 	flags.Parse(os.Args[2:]) //nolint:errcheck
 	var err error
@@ -291,6 +307,8 @@ func main() {
 			break
 		}
 		err = vectorsRun(os.Stdout, *cxPath)
+	case "discovery":
+		err = discoveryRun(*listen)
 	case "verify":
 		err = verifyRun(os.Stdin)
 	default:
@@ -338,4 +356,144 @@ func signedObjectKept(name string, obj dmsg.SignedObject, pk cipher.PubKey) dmsg
 		return obj
 	}
 	return kept
+}
+
+// discoveryEntryLine prints an entry in the form the CX discovery test
+// prints it, so the two outputs compare as text.
+func discoveryEntryLine(prefix string, e *disc.Entry) string {
+	delegated := "-"
+	if e.Client != nil {
+		var pks []string
+		for _, pk := range e.Client.DelegatedServers {
+			pks = append(pks, pk.Hex())
+		}
+		delegated = strings.Join(pks, ",")
+	}
+	server, sessions := "-", 0
+	if e.Server != nil {
+		server, sessions = e.Server.Address, e.Server.AvailableSessions
+	}
+	protocol := e.Protocol
+	if protocol == "" {
+		protocol = "-"
+	}
+	return fmt.Sprintf("%s %s version=%s sequence=%d timestamp=%d protocol=%s client=%s server=%s sessions=%d",
+		prefix, e.Static.Hex(), e.Version, e.Sequence, e.Timestamp, protocol, delegated, server, sessions)
+}
+
+// discoveryRun serves skywire's dmsg discovery API with an in-memory store
+// on listen, registers two servers and a client through skywire's disc
+// client, and prints what skywire's disc client reads back: one "expect"
+// line per lookup the CX test makes. It serves until stdin closes.
+func discoveryRun(listen string) error {
+	log := logging.MustGetLogger("dmsg-discovery")
+	logging.SetLevel(logging.WarnLevel)
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		return err
+	}
+	api := discoveryapi.New(log, store.NewMock(), metrics.NewEmpty(), true, false, false, "", "", 0)
+	go http.Serve(ln, api) //nolint:errcheck,gosec
+	address := "http://" + ln.Addr().String()
+	client := disc.NewHTTP(address, &http.Client{Timeout: 10 * time.Second}, log)
+	ctx := context.Background()
+
+	serverAPK, serverASK := keyPairOfLabel("skywire-cx dmsg-cx disc server a")
+	serverBPK, serverBSK := keyPairOfLabel("skywire-cx dmsg-cx disc server b")
+	clientPK, clientSK := keyPairOfLabel("skywire-cx dmsg-cx disc client")
+	unknownPK, _ := keyPairOfLabel("skywire-cx dmsg-cx disc unknown")
+	serverA := disc.NewServerEntry(serverAPK, 0, "127.0.0.1:30001", 2048)
+	serverB := disc.NewServerEntry(serverBPK, 0, "127.0.0.1:30002", 7)
+	serverB.Protocol = "smux"
+	clientEntry := disc.NewClientEntry(clientPK, 0, []cipher.PubKey{serverAPK, serverBPK})
+	for _, registration := range []struct {
+		entry *disc.Entry
+		sk    cipher.SecKey
+	}{{serverA, serverASK}, {serverB, serverBSK}, {clientEntry, clientSK}} {
+		if err := client.PutEntry(ctx, registration.sk, registration.entry); err != nil {
+			return fmt.Errorf("register %s: %w", registration.entry.Static, err)
+		}
+	}
+	// A second update, so a sequence above 1 is read back.
+	if err := client.PutEntry(ctx, serverASK, serverA); err != nil {
+		return err
+	}
+
+	fmt.Printf("listening %d\n", ln.Addr().(*net.TCPAddr).Port)
+	fmt.Printf("keys %s %s %s %s\n", clientPK.Hex(), serverAPK.Hex(), serverBPK.Hex(), unknownPK.Hex())
+	for _, pk := range []cipher.PubKey{clientPK, serverAPK, serverBPK} {
+		entry, err := client.Entry(ctx, pk)
+		if err != nil {
+			return err
+		}
+		fmt.Println("expect " + discoveryEntryLine("lookup", entry))
+	}
+	if _, err := client.Entry(ctx, unknownPK); err != nil {
+		fmt.Printf("expect error %s %s\n", unknownPK.Hex(), err)
+	}
+	servers, err := client.AvailableServers(ctx)
+	if err != nil {
+		return err
+	}
+	for _, entry := range servers {
+		fmt.Println("expect " + discoveryEntryLine("available", entry))
+	}
+	_, err = io.Copy(io.Discard, os.Stdin)
+	return err
+}
+
+// httpVectorsRun prints raw HTTP responses of Go's net/http server, one
+// chunked and one with a Content-Length, with the bodies Go's client reads
+// from them, and a JSON string with every escape encoding/json makes.
+func httpVectorsRun(p vectorPrinter) error {
+	escaped := "quote \" backslash \\ newline \n tab \t <a&b> é   \U0001F600"
+	document, err := json.Marshal(map[string]string{"s": escaped})
+	if err != nil {
+		return err
+	}
+	p.bytes("json_escaped_document", document)
+	p.bytes("json_escaped_value", []byte(escaped))
+
+	body := bytes.Repeat([]byte(`{"k":"v"},`), 300)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/chunked", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header()["Date"] = nil
+		w.Write(body[:1000]) //nolint:errcheck,gosec
+		w.(http.Flusher).Flush()
+		w.Write(body[1000:]) //nolint:errcheck,gosec
+	})
+	mux.HandleFunc("/length", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header()["Date"] = nil
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(body[:100]) //nolint:errcheck,gosec
+	})
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	defer ln.Close()       //nolint:errcheck
+	go http.Serve(ln, mux) //nolint:errcheck,gosec
+	for _, name := range []string{"chunked", "length"} {
+		conn, err := net.Dial("tcp", ln.Addr().String())
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(conn, "GET /%s HTTP/1.1\r\nHost: discovery\r\nConnection: close\r\n\r\n", name)
+		raw, err := io.ReadAll(conn)
+		conn.Close() //nolint:errcheck,gosec
+		if err != nil {
+			return err
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(bytes.NewReader(raw)), nil)
+		if err != nil {
+			return err
+		}
+		read, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		p.bytes("http_response_"+name, raw)
+		p.bytes("http_response_"+name+"_body", read)
+	}
+	return nil
 }
