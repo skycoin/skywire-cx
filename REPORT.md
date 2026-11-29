@@ -24,6 +24,7 @@ noise layer, then frames and the client session, then discovery. Milestone
 | Signed objects (stream request and response, gob, signatures) | ported, byte identical | `dmsg-cx/dmsg`, `dmsg-cx/gob` |
 | Stream multiplexing (yamux, client side; dmsg servers never offer smux) | ported, byte identical | `dmsg-cx/yamux` |
 | Discovery client (entry and server list lookups over HTTP) | ported, reads what Go reads | `dmsg-cx/disc`, `dmsg-cx/http`, `dmsg-cx/json` |
+| Client session (TCP, XK, yamux, stream request and response, KK data) | works against Go | `dmsg-cx/dmsg` |
 
 The noise parameters dmsg uses are listed in
 [dmsg-cx/noise/README.md](dmsg-cx/noise/README.md). The signed objects are described in
@@ -81,6 +82,13 @@ The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
   and answered, a ping, a stream the server opens, and a close. CX writes
   the same 360 bytes as the Go client and reads the server's bytes fed in
   two cuts. 0 mismatches.
+- The session interop test, `make test-session-interop`, runs skywire's
+  Go dmsg discovery, a Go dmsg server and a Go dmsg client that echoes
+  port 80, in a network namespace of its own where user namespaces work.
+  The CX client finds the Go client's delegated server in discovery,
+  dials it, runs the session handshake, opens a stream to the Go client
+  through the server and sends 27, 5000 and 3 bytes. Each comes back, and
+  the Go client reports 5030 bytes echoed on the stream from the CX key.
 - The public HTTP discovery, `http://dmsgd.skywire.skycoin.com`, answers
   every path with 404 "404 page not found" from its Caddy front on
   2026-11-29, and the CX client reads that answer. The production config
@@ -130,7 +138,9 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
   coordinates as `ui64` bits.
 - CX has no unary `^` on integers, and `field` cannot name a variable.
   The gob code writes `18446744073709551615UL - x`.
-- The next step is the client session over these parts.
+- The session holds one server connection at a time and dials streams
+  out. It does not yet accept streams other clients dial to it or
+  register its own entry in discovery.
 
 ## skywire-cx
 

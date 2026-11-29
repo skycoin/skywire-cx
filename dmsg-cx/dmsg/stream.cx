@@ -1,0 +1,235 @@
+// The streams of a client session (pkg/dmsg/dmsg/stream.go). A stream is a
+// yamux stream. Its first frame is the signed StreamRequest sealed with the
+// session noise, and the destination answers with a signed StreamResponse.
+// The two carry the KK handshake of the stream, whose frames then carry the
+// data end to end.
+package dmsg
+
+import "noise"
+import "sys/time"
+import "yamux"
+
+// The states of a stream.
+var StreamStateRequested i32 = 1
+var StreamStateAccepted i32 = 2
+var StreamStateRefused i32 = 3
+var StreamStateFailed i32 = 4
+
+// StreamPortFirst is the first local port the streams take, the first
+// ephemeral port of dmsg's porter.
+var StreamPortFirst i32 = 49152
+
+var streamYamuxIds []i32
+var streamStates []i32
+var streamHandshakes []noise.HandshakeState
+var streamRequests []StreamRequest
+var streamRaw [][]ui8
+var streamPlain [][]ui8
+var streamErrCodes []ui64
+var streamRemoteClosed []bool
+
+func streamsReset() { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed
+	streamYamuxIds = []i32{}
+	streamStates = []i32{}
+	var handshakesEmpty []noise.HandshakeState
+	var requestsEmpty []StreamRequest
+	streamHandshakes = handshakesEmpty
+	streamRequests = requestsEmpty
+	streamRaw = [][]ui8{}
+	streamPlain = [][]ui8{}
+	streamErrCodes = []ui64{}
+	streamRemoteClosed = []bool{}
+}
+
+// StreamDial opens a stream to dstPK:dstPort through the session's server
+// and returns its index. The stream is requested until the response
+// arrives (Client.DialStream, Stream.writeRequest).
+func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed, sessionLocalSK, sessionLocalPK, StreamStateRequested, StreamStateFailed, StreamPortFirst
+	stream = len(streamYamuxIds)
+	var handshake noise.HandshakeState = noise.HandshakeKKInitiatorNew(sessionLocalSK, dstPK)
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWrite(&handshake)
+
+	var req StreamRequest
+	req.Timestamp = time.UnixNano()
+	req.SrcAddr.PK = sessionLocalPK
+	req.SrcAddr.Port = StreamPortFirst + stream
+	req.DstAddr.PK = dstPK
+	req.DstAddr.Port = dstPort
+	req.NoiseMsg = message
+	req.AcceptsServerRefusal = true
+	var obj []ui8
+	var signed bool
+	obj, signed = StreamRequestSign(&req, sessionLocalSK)
+	var frame []ui8
+	var sealed bool
+	frame, sealed = sessionObjectSeal(obj)
+
+	var id i32 = yamux.StreamOpen()
+	streamYamuxIds = append(streamYamuxIds, id)
+	streamHandshakes = append(streamHandshakes, handshake)
+	streamRequests = append(streamRequests, req)
+	streamRaw = append(streamRaw, []ui8{})
+	streamPlain = append(streamPlain, []ui8{})
+	streamErrCodes = append(streamErrCodes, 0UL)
+	streamRemoteClosed = append(streamRemoteClosed, false)
+	if !written || !signed || !sealed {
+		streamStates = append(streamStates, StreamStateFailed)
+		return
+	}
+	streamStates = append(streamStates, StreamStateRequested)
+	yamux.StreamWrite(id, frame)
+}
+
+// StreamState returns the state of stream, and StreamErrCode the error
+// code of a refusal.
+func StreamState(stream i32) (state i32) { global streamStates
+	state = streamStates[stream]
+}
+
+func StreamErrCode(stream i32) (code ui64) { global streamErrCodes
+	code = streamErrCodes[stream]
+}
+
+// StreamRemoteClosed reports whether the other side closed the stream and
+// everything it sent was read.
+func StreamRemoteClosed(stream i32) (closed bool) { global streamRemoteClosed, streamPlain
+	closed = streamRemoteClosed[stream] && len(streamPlain[stream]) == 0
+}
+
+// StreamWrite sends bytes on an accepted stream, in KK frames.
+func StreamWrite(stream i32, bytes []ui8) (written bool) { global streamStates, streamHandshakes, streamYamuxIds, StreamStateAccepted
+	if streamStates[stream] != StreamStateAccepted {
+		return
+	}
+	var handshake noise.HandshakeState = streamHandshakes[stream]
+	var frames []ui8
+	frames, written = noise.TransportWrite(&handshake, bytes)
+	streamHandshakes[stream] = handshake
+	if written {
+		yamux.StreamWrite(streamYamuxIds[stream], frames)
+	}
+}
+
+// StreamRead returns the data that arrived on stream and forgets it.
+func StreamRead(stream i32) (bytes []ui8) { global streamPlain
+	bytes = streamPlain[stream]
+	streamPlain[stream] = []ui8{}
+}
+
+// StreamClose half closes stream.
+func StreamClose(stream i32) { global streamYamuxIds
+	yamux.StreamClose(streamYamuxIds[stream])
+}
+
+// streamsService moves what yamux received into the streams: the response
+// of a requested stream, then the KK frames of an accepted one.
+func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRemoteClosed, StreamStateRequested, StreamStateAccepted
+	for stream := 0; stream < len(streamYamuxIds); stream++ {
+		var id i32 = streamYamuxIds[stream]
+		var raw []ui8 = streamRaw[stream]
+		var arrived []ui8 = yamux.StreamRead(id)
+		for i := 0; i < len(arrived); i++ {
+			raw = append(raw, arrived[i])
+		}
+		streamRaw[stream] = raw
+		var more bool = true
+		for more {
+			more = false
+			if streamStates[stream] == StreamStateRequested {
+				more = streamResponseTake(stream)
+			} else if streamStates[stream] == StreamStateAccepted {
+				more = streamFrameTake(stream)
+			}
+		}
+		if yamux.StreamRemoteClosed(id) {
+			streamRemoteClosed[stream] = true
+		}
+	}
+}
+
+// streamRawFrameTake takes the next whole frame of the stream's raw bytes.
+func streamRawFrameTake(stream i32) (body []ui8, taken bool) { global streamRaw, streamStates, StreamStateFailed
+	var raw []ui8 = streamRaw[stream]
+	var consumed i32
+	body, consumed = noise.RawFrameNext(raw)
+	if consumed < 0 {
+		streamStates[stream] = StreamStateFailed
+		return
+	}
+	if consumed == 0 {
+		return
+	}
+	var rest []ui8
+	for i := consumed; i < len(raw); i++ {
+		rest = append(rest, raw[i])
+	}
+	streamRaw[stream] = rest
+	taken = true
+}
+
+// streamResponseTake reads the response of a requested stream and checks
+// it as Stream.readResponse does.
+func streamResponseTake(stream i32) (taken bool) { global streamStates, streamRequests, streamHandshakes, streamErrCodes, sessionServerPK, StreamStateAccepted, StreamStateRefused, StreamStateFailed
+	var body []ui8
+	body, taken = streamRawFrameTake(stream)
+	if !taken {
+		return
+	}
+	var obj []ui8
+	var opened bool
+	obj, opened = sessionObjectOpen(body)
+	var resp StreamResponse
+	var decoded bool
+	if opened {
+		resp, decoded = SignedObjectStreamResponse(obj)
+	}
+	if !decoded {
+		streamStates[stream] = StreamStateFailed
+		return
+	}
+	var verified bool
+	var accepted bool
+	verified, accepted = StreamResponseVerify(resp, streamRequests[stream], sessionServerPK)
+	if !verified {
+		streamStates[stream] = StreamStateFailed
+		return
+	}
+	if !accepted {
+		streamErrCodes[stream] = resp.ErrCode
+		streamStates[stream] = StreamStateRefused
+		return
+	}
+	var handshake noise.HandshakeState = streamHandshakes[stream]
+	if !noise.HandshakeMessageRead(&handshake, resp.NoiseMsg) {
+		streamStates[stream] = StreamStateFailed
+		return
+	}
+	streamHandshakes[stream] = handshake
+	streamStates[stream] = StreamStateAccepted
+}
+
+// streamFrameTake opens the next KK frame of an accepted stream.
+func streamFrameTake(stream i32) (taken bool) { global streamHandshakes, streamPlain, streamStates, StreamStateFailed
+	var body []ui8
+	body, taken = streamRawFrameTake(stream)
+	if !taken {
+		return
+	}
+	var handshake noise.HandshakeState = streamHandshakes[stream]
+	var payload []ui8
+	var opened bool
+	payload, opened = noise.TransportOpen(&handshake, body)
+	streamHandshakes[stream] = handshake
+	if !opened {
+		streamStates[stream] = StreamStateFailed
+		taken = false
+		return
+	}
+	var plain []ui8 = streamPlain[stream]
+	for i := 0; i < len(payload); i++ {
+		plain = append(plain, payload[i])
+	}
+	streamPlain[stream] = plain
+}
