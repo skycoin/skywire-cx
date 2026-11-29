@@ -1,0 +1,350 @@
+// Package json reads the JSON that dmsg discovery answers with
+// (https://www.rfc-editor.org/rfc/rfc8259). DocumentParse splits one
+// document into a table of values; the functions after it look values up by
+// index. One document is held at a time, in globals, as a CX struct costs
+// the compiler a type signature at every field use.
+package json
+
+import "sys/string"
+
+// The kinds of a value.
+var KindObject i32 = 1
+var KindArray i32 = 2
+var KindString i32 = 3
+var KindNumber i32 = 4
+var KindTrue i32 = 5
+var KindFalse i32 = 6
+var KindNull i32 = 7
+
+var documentText []ui8
+var documentOffset i32
+var documentFailed bool
+
+// The value table, in document order. A container's members follow it, and
+// valueNexts holds the index after its last member. An object's members are
+// key and value pairs. A string's range excludes its quotes.
+var valueKinds []i32
+var valueStarts []i32
+var valueEnds []i32
+var valueNexts []i32
+
+// DocumentParse parses text and reports whether it is one JSON value with
+// only white space around it. Value 0 is then the top value.
+func DocumentParse(text []ui8) (parsed bool) { global documentText, documentOffset, documentFailed, valueKinds, valueStarts, valueEnds, valueNexts
+	documentText = text
+	documentOffset = 0
+	documentFailed = false
+	valueKinds = []i32{}
+	valueStarts = []i32{}
+	valueEnds = []i32{}
+	valueNexts = []i32{}
+	documentValueParse(0)
+	documentSpaceSkip()
+	parsed = !documentFailed && documentOffset == len(documentText)
+}
+
+func documentSpaceSkip() { global documentText, documentOffset
+	for documentOffset < len(documentText) {
+		var c ui8 = documentText[documentOffset]
+		if c != 32UB && c != 9UB && c != 10UB && c != 13UB {
+			return
+		}
+		documentOffset = documentOffset + 1
+	}
+}
+
+// documentByteNext returns the next byte that is not white space, without
+// taking it, or 0 at the end.
+func documentByteNext() (c ui8) { global documentText, documentOffset
+	documentSpaceSkip()
+	if documentOffset < len(documentText) {
+		c = documentText[documentOffset]
+	}
+}
+
+// documentValueAdd adds a value and returns its index.
+func documentValueAdd(kind i32, start i32) (index i32) { global valueKinds, valueStarts, valueEnds, valueNexts
+	index = len(valueKinds)
+	valueKinds = append(valueKinds, kind)
+	valueStarts = append(valueStarts, start)
+	valueEnds = append(valueEnds, start)
+	valueNexts = append(valueNexts, index+1)
+}
+
+// documentLiteralTake takes word at the offset.
+func documentLiteralTake(word str) { global documentText, documentOffset, documentFailed
+	var bytes []ui8 = string.BytesOfString(word)
+	if documentOffset+len(bytes) > len(documentText) {
+		documentFailed = true
+		return
+	}
+	for i := 0; i < len(bytes); i++ {
+		if documentText[documentOffset+i] != bytes[i] {
+			documentFailed = true
+		}
+	}
+	documentOffset = documentOffset + len(bytes)
+}
+
+// documentValueParse parses one value. depth bounds the nesting.
+func documentValueParse(depth i32) { global documentText, documentOffset, documentFailed, valueEnds, valueNexts, KindObject, KindArray, KindString, KindNumber, KindTrue, KindFalse, KindNull
+	if documentFailed {
+		return
+	}
+	if depth > 64 {
+		documentFailed = true
+		return
+	}
+	var c ui8 = documentByteNext()
+	var index i32
+	if c == 123UB || c == 91UB {
+		var object bool = c == 123UB
+		if object {
+			index = documentValueAdd(KindObject, documentOffset)
+		} else {
+			index = documentValueAdd(KindArray, documentOffset)
+		}
+		documentOffset = documentOffset + 1
+		var close ui8 = 93UB
+		if object {
+			close = 125UB
+		}
+		if documentByteNext() == close {
+			documentOffset = documentOffset + 1
+		} else {
+			var more bool = true
+			for more && !documentFailed {
+				if object {
+					if documentByteNext() != 34UB {
+						documentFailed = true
+						return
+					}
+					documentValueParse(depth + 1)
+					if documentByteNext() != 58UB {
+						documentFailed = true
+						return
+					}
+					documentOffset = documentOffset + 1
+				}
+				documentValueParse(depth + 1)
+				c = documentByteNext()
+				documentOffset = documentOffset + 1
+				if c == close {
+					more = false
+				} else if c != 44UB {
+					documentFailed = true
+				}
+			}
+		}
+		valueEnds[index] = documentOffset
+		valueNexts[index] = len(valueEnds)
+		return
+	}
+	if c == 34UB {
+		index = documentValueAdd(KindString, documentOffset+1)
+		documentOffset = documentOffset + 1
+		for documentOffset < len(documentText) && documentText[documentOffset] != 34UB {
+			if documentText[documentOffset] == 92UB {
+				documentOffset = documentOffset + 1
+			}
+			documentOffset = documentOffset + 1
+		}
+		if documentOffset >= len(documentText) {
+			documentFailed = true
+			return
+		}
+		valueEnds[index] = documentOffset
+		documentOffset = documentOffset + 1
+		return
+	}
+	if c == 45UB || c >= 48UB && c <= 57UB {
+		index = documentValueAdd(KindNumber, documentOffset)
+		documentOffset = documentOffset + 1
+		for documentOffset < len(documentText) && documentNumberByte(documentText[documentOffset]) {
+			documentOffset = documentOffset + 1
+		}
+		valueEnds[index] = documentOffset
+		return
+	}
+	if c == 116UB {
+		index = documentValueAdd(KindTrue, documentOffset)
+		documentLiteralTake("true")
+	} else if c == 102UB {
+		index = documentValueAdd(KindFalse, documentOffset)
+		documentLiteralTake("false")
+	} else if c == 110UB {
+		index = documentValueAdd(KindNull, documentOffset)
+		documentLiteralTake("null")
+	} else {
+		documentFailed = true
+		return
+	}
+	valueEnds[index] = documentOffset
+}
+
+func documentNumberByte(c ui8) (number bool) {
+	number = c >= 48UB && c <= 57UB || c == 46UB || c == 101UB || c == 69UB || c == 43UB || c == 45UB
+}
+
+// ValueCount returns the number of values in the document.
+func ValueCount() (count i32) { global valueKinds
+	count = len(valueKinds)
+}
+
+// ValueKind returns the kind of value index, or 0 for an index out of range.
+func ValueKind(index i32) (kind i32) { global valueKinds
+	if index >= 0 && index < len(valueKinds) {
+		kind = valueKinds[index]
+	}
+}
+
+// ValueNext returns the index after value index and its members.
+func ValueNext(index i32) (next i32) { global valueNexts
+	next = valueNexts[index]
+}
+
+// ObjectMember returns the value of key in object index, or -1.
+func ObjectMember(index i32, key str) (member i32) { global valueNexts, KindObject
+	member = -1
+	if ValueKind(index) != KindObject {
+		return
+	}
+	var keyIndex i32 = index + 1
+	for keyIndex < valueNexts[index] {
+		var valueIndex i32 = keyIndex + 1
+		if member < 0 && string.EqualityByByteValue(ValueString(keyIndex), key) {
+			member = valueIndex
+		}
+		keyIndex = valueNexts[valueIndex]
+	}
+}
+
+// ArrayLength returns the number of elements of array index.
+func ArrayLength(index i32) (length i32) { global valueNexts, KindArray
+	if ValueKind(index) != KindArray {
+		return
+	}
+	var element i32 = index + 1
+	for element < valueNexts[index] {
+		length = length + 1
+		element = valueNexts[element]
+	}
+}
+
+// ArrayElement returns element position of array index, or -1.
+func ArrayElement(index i32, position i32) (element i32) { global valueNexts, KindArray
+	element = -1
+	if ValueKind(index) != KindArray {
+		return
+	}
+	var current i32 = index + 1
+	var count i32
+	for current < valueNexts[index] {
+		if count == position {
+			element = current
+			return
+		}
+		count = count + 1
+		current = valueNexts[current]
+	}
+}
+
+func hexDigitValue(c ui8) (value i32) {
+	value = -1
+	if c >= 48UB && c <= 57UB {
+		value = ui8.i32(c - 48UB)
+	} else if c >= 97UB && c <= 102UB {
+		value = ui8.i32(c-97UB) + 10
+	} else if c >= 65UB && c <= 70UB {
+		value = ui8.i32(c-65UB) + 10
+	}
+}
+
+// ValueBytes returns the bytes of a string value, its escapes decoded. A
+// \u escape becomes UTF-8. It returns nothing for another kind.
+func ValueBytes(index i32) (out []ui8) { global documentText, valueStarts, valueEnds, KindString
+	if ValueKind(index) != KindString {
+		return
+	}
+	var end i32 = valueEnds[index]
+	for i := valueStarts[index]; i < end; i++ {
+		var c ui8 = documentText[i]
+		if c != 92UB || i+1 >= end {
+			out = append(out, c)
+		} else {
+			i = i + 1
+			c = documentText[i]
+			if c == 110UB {
+				out = append(out, 10UB)
+			} else if c == 116UB {
+				out = append(out, 9UB)
+			} else if c == 114UB {
+				out = append(out, 13UB)
+			} else if c == 98UB {
+				out = append(out, 8UB)
+			} else if c == 102UB {
+				out = append(out, 12UB)
+			} else if c == 117UB && i+4 < end {
+				var code i32
+				for j := 1; j <= 4; j++ {
+					code = code*16 + hexDigitValue(documentText[i+j])
+				}
+				i = i + 4
+				if code < 128 {
+					out = append(out, i32.ui8(code))
+				} else if code < 2048 {
+					out = append(out, i32.ui8(192+code/64))
+					out = append(out, i32.ui8(128+code%64))
+				} else {
+					out = append(out, i32.ui8(224+code/4096))
+					out = append(out, i32.ui8(128+code/64%64))
+					out = append(out, i32.ui8(128+code%64))
+				}
+			} else {
+				out = append(out, c)
+			}
+		}
+	}
+}
+
+// ValueString returns a string value as str.
+func ValueString(index i32) (text str) {
+	text = string.StringOfBytes(ValueBytes(index))
+}
+
+// ValueInt returns an integer number value. converted is false for another
+// kind, a fraction, an exponent or a value out of range.
+func ValueInt(index i32) (value i64, converted bool) { global documentText, valueStarts, valueEnds, KindNumber
+	if ValueKind(index) != KindNumber {
+		return
+	}
+	var start i32 = valueStarts[index]
+	var negative bool = documentText[start] == 45UB
+	if negative {
+		start = start + 1
+	}
+	if start >= valueEnds[index] {
+		return
+	}
+	var magnitude ui64
+	for i := start; i < valueEnds[index]; i++ {
+		var c ui8 = documentText[i]
+		if c < 48UB || c > 57UB || magnitude > 922337203685477580UL {
+			return
+		}
+		magnitude = magnitude*10UL + ui8.ui64(c-48UB)
+	}
+	if magnitude > 9223372036854775807UL {
+		return
+	}
+	value = ui64.i64(magnitude)
+	if negative {
+		value = 0L - value
+	}
+	converted = true
+}
+
+// ValueTrue reports whether value index is true.
+func ValueTrue(index i32) (truth bool) { global KindTrue
+	truth = ValueKind(index) == KindTrue
+}

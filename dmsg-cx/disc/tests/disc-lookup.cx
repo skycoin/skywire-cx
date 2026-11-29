@@ -1,0 +1,165 @@
+// The discovery lookups of a dmsg client over HTTP, run by interop.sh
+// against skywire's Go dmsg discovery:
+//
+//	cx --enable=net json.cx http.cx disc.cx disc-lookup.cx ++HOST ++PORT ++PK...
+//
+// It looks up the entry of each PK, then the available servers, and prints
+// each result as a line the Go oracle prints the same way. With no PK it
+// only lists the available servers.
+package main
+
+import "disc"
+import "http"
+import "sys/net"
+import "sys/os"
+import "sys/string"
+
+var socketBuffer [16384]ui8
+var argumentBuffer [256]ui8
+
+func argumentText(index i32) (text str) { global argumentBuffer
+	var length i32 = os.ArgRead(index, argumentBuffer)
+	var out []ui8
+	for i := 0; i < length; i++ {
+		out = append(out, argumentBuffer[i])
+	}
+	text = string.StringOfBytes(out)
+}
+
+// httpGet sends a GET for path to host:port over TCP and reads the
+// response until it is complete. It owns the net loop while it runs, so
+// no other socket may be open.
+func httpGet(host str, port i32, path str) (status i32, body []ui8, fetched bool) { global socketBuffer
+	var request []ui8 = http.RequestGet(host, path)
+	var handle i32 = net.TCPDial(host, port)
+	var received []ui8
+	var closed bool
+	var complete bool
+	var failed bool
+	var start i64 = net.Clock()
+	for !complete && !failed && net.Clock()-start < 20000L {
+		var count i32 = net.Update(1000)
+		for i := 0; i < count; i++ {
+			var ready i32
+			var trigger i32
+			var message i32
+			var detail i32
+			ready, trigger, message, detail = net.ReadyNext()
+			if ready == handle && trigger == net.TriggerConnected {
+				for j := 0; j < len(request); j++ {
+					socketBuffer[j] = request[j]
+				}
+				var queued i32 = net.Write(handle, socketBuffer, len(request))
+				if queued != len(request) {
+					failed = true
+				}
+			}
+			if ready == handle && trigger == net.TriggerData {
+				var length i32 = net.Read(handle, message, socketBuffer, 0)
+				for j := 0; j < length; j++ {
+					received = append(received, socketBuffer[j])
+				}
+			}
+			if ready == handle && trigger == net.TriggerClosed {
+				closed = true
+			}
+			if ready == handle && (trigger == net.TriggerError || trigger == net.TriggerTimeout) {
+				printf("socket error %d on %s\n", detail, path)
+				failed = true
+			}
+		}
+		status, body, complete, failed = http.ResponseParse(received, closed)
+		if closed && !complete {
+			failed = true
+		}
+	}
+	var dropped bool = net.Close(handle)
+	fetched = complete && !failed
+}
+
+func valueOrDash(text str) (out str) {
+	out = text
+	if string.ByteLength(text) == 0 {
+		out = "-"
+	}
+}
+
+// entryLine prints an entry as the oracle's discoveryEntryLine does.
+func entryLine(prefix str, entry disc.Entry) {
+	var delegated str = "-"
+	var count i32 = disc.EntryDelegatedServerCount(entry)
+	for i := 0; i < count; i++ {
+		var pk str = disc.HexOfBytes(disc.EntryDelegatedServer(entry, i))
+		if i == 0 {
+			delegated = pk
+		} else {
+			delegated = string.Concatenation(string.Concatenation(delegated, ","), pk)
+		}
+	}
+	var server str = "-"
+	if entry.ServerPresent {
+		server = entry.ServerAddress
+	}
+	printf("%s %s version=%s sequence=%d timestamp=%d protocol=%s client=%s server=%s sessions=%d\n", prefix, disc.HexOfBytes(entry.Static), entry.Version, entry.Sequence, entry.Timestamp, valueOrDash(entry.Protocol), delegated, server, entry.AvailableSessions)
+}
+
+func main() { global disc.AvailableServersPath
+	var host str = argumentText(0)
+	var port i32 = string.ParseDecimalI32(argumentText(1))
+	var failures i32
+	var status i32
+	var body []ui8
+	var fetched bool
+	var decoded bool
+	var entry disc.Entry
+	for index := 2; index < os.ArgCount(); index++ {
+		var pkText []ui8 = string.BytesOfString(argumentText(index))
+		var pk []ui8
+		pk, decoded = disc.PubKeyOfHex(pkText)
+		status, body, fetched = httpGet(host, port, disc.EntryPath(pk))
+		if !fetched {
+			printf("lookup of %s failed\n", disc.HexOfBytes(pk))
+			failures = failures + 1
+		} else if status == 200 {
+			entry, decoded = disc.EntryParse(body)
+			if decoded {
+				entryLine("lookup", entry)
+			} else {
+				printf("entry of %s did not decode\n", disc.HexOfBytes(pk))
+				failures = failures + 1
+			}
+		} else {
+			var message str
+			message, decoded = disc.ErrorMessageParse(body)
+			printf("error %s %s\n", disc.HexOfBytes(pk), message)
+		}
+	}
+
+	status, body, fetched = httpGet(host, port, disc.AvailableServersPath)
+	if !fetched {
+		printf("available servers lookup failed\n")
+		failures = failures + 1
+	} else if status != 200 {
+		var message str
+		message, decoded = disc.ErrorMessageParse(body)
+		printf("servers available: status %d %s\n", status, message)
+		failures = failures + 1
+	} else {
+		var count i32
+		count, decoded = disc.EntryListParse(body)
+		if !decoded {
+			printf("available servers did not decode\n")
+			failures = failures + 1
+		}
+		for i := 0; i < count; i++ {
+			entry, decoded = disc.EntryListAt(i)
+			if decoded {
+				entryLine("available", entry)
+			} else {
+				failures = failures + 1
+			}
+		}
+		printf("servers available: %d\n", count)
+	}
+	test(failures, 0, "the discovery lookups were read")
+}

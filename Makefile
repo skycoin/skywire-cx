@@ -1,4 +1,4 @@
-.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects vet-dmsg-oracle help
+.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects vet-dmsg-oracle test-disc-vectors test-disc-interop help
 
 # CX is the cx binary, built from skycoin-cx at or after skycoin-cx#643.
 CX ?= cx
@@ -6,8 +6,9 @@ NOISE := dmsg-cx/noise
 NOISE_CX := $(NOISE)/noise.cx $(NOISE)/tests/noise-vectors.cx
 DMSG := dmsg-cx/dmsg
 DMSG_CX := dmsg-cx/gob/gob-encoder.cx dmsg-cx/gob/gob-decoder.cx $(DMSG)/objects.cx $(DMSG)/request.cx $(DMSG)/response.cx
+DISC_CX := dmsg-cx/json/json.cx dmsg-cx/http/http.cx
 
-check: vet-noise-oracle check-noise-vectors test-noise-vectors test-noise-interop vet-dmsg-oracle check-dmsg-vectors test-dmsg-objects ## Every check and test
+check: vet-noise-oracle check-noise-vectors test-noise-vectors test-noise-interop vet-dmsg-oracle check-dmsg-vectors test-dmsg-objects test-disc-vectors test-disc-interop ## Every check and test
 
 vet-noise-oracle: ## Vet the Go oracle of dmsg-cx/noise
 	cd $(NOISE)/oracle && GOWORK=off go vet .
@@ -35,6 +36,12 @@ test-dmsg-objects: ## CX encodes, decodes and signs the signed objects as Go, an
 	grep -v '^signed ' $(DMSG)/tests/objects.log
 	cd $(DMSG)/oracle && GOWORK=off go run . verify < ../tests/objects.log
 	rm $(DMSG)/tests/objects.log
+
+test-disc-vectors: ## CX reads the HTTP responses and JSON of Go's net/http and encoding/json
+	$(CX) $(DISC_CX) $(DMSG)/tests/dmsg-vectors.cx dmsg-cx/disc/tests/test-disc-vectors.cx
+
+test-disc-interop: ## The CX discovery client looks entries up in skywire's Go dmsg discovery on localhost
+	CX=$(CX) dmsg-cx/disc/tests/interop.sh
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'

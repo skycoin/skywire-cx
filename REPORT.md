@@ -23,7 +23,7 @@ noise layer, then frames and the client session, then discovery. Milestone
 | Nonce window for out of order frames (`DecryptWithNonceWindow`) | ported, same accept and refuse decisions | `dmsg-cx/noise` |
 | Signed objects (stream request and response, gob, signatures) | ported, byte identical | `dmsg-cx/dmsg`, `dmsg-cx/gob` |
 | Stream multiplexing (yamux, smux) | not started | |
-| Discovery client | not started | |
+| Discovery client (entry and server list lookups over HTTP) | ported, reads what Go reads | `dmsg-cx/disc`, `dmsg-cx/http`, `dmsg-cx/json` |
 
 The noise parameters dmsg uses are listed in
 [dmsg-cx/noise/README.md](dmsg-cx/noise/README.md). The signed objects are described in
@@ -61,6 +61,23 @@ The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
   response of another shape with a map and an unknown field, as gob
   matches fields by name. It checks a response the way a dialer does. Go
   verifies and decodes four objects CX signed. 0 mismatches.
+- The discovery vector test, `make test-disc-vectors`, parses raw
+  responses of Go's net/http server, chunked and with a Content-Length,
+  waits on a cut one and fails it at the close, and decodes a JSON string
+  with every escape encoding/json makes. 0 mismatches.
+- The discovery interop test, `make test-disc-interop`, serves skywire's
+  dmsg discovery API with an in-memory store on localhost and registers
+  two servers and a client through skywire's disc client. The CX client
+  looks up the three entries, a key with no entry, and the available
+  servers over TCP. Its six lines match what the Go client reads, among
+  them the delegated servers, the sequence, the smux protocol and the
+  "entry of public key is not found" message.
+- The public HTTP discovery, `http://dmsgd.skywire.skycoin.com`, answers
+  every path with 404 "404 page not found" from its Caddy front on
+  2026-11-29, and the CX client reads that answer. The production config
+  of the pinned skywire lists the discovery only as a dmsg address,
+  `dmsg://022e607e0914d6e7ccda7587f95790c09e126bbd506cc476a1eda852325aadd1aa:80`,
+  so a client reaches it through a dmsg server, which needs step 4.
 
 ### Gaps closed in skycoin-cx
 
@@ -104,9 +121,8 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
   coordinates as `ui64` bits.
 - CX has no unary `^` on integers, and `field` cannot name a variable.
   The gob code writes `18446744073709551615UL - x`.
-- The next steps need the dmsg discovery HTTP client to find servers and
-  yamux, the stream multiplexer dmsg servers use unless discovery says
-  smux.
+- The next step needs yamux, the stream multiplexer dmsg servers use
+  over TCP unless discovery says smux.
 
 ## skywire-cx
 

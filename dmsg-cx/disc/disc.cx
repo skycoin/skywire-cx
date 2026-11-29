@@ -1,0 +1,171 @@
+// Package disc is the client side of dmsg discovery, skywire's
+// pkg/dmsg/disc: the paths a client asks for and the entries it reads back.
+// It reads the JSON body of a response; package http makes the request and
+// package json parses the body.
+package disc
+
+import "json"
+import "sys/string"
+
+// EntryPathPrefix and AvailableServersPath are the endpoints of
+// pkg/dmsg/disc/client.go Entry and AvailableServers.
+var EntryPathPrefix str = "/dmsg-discovery/entry/"
+var AvailableServersPath str = "/dmsg-discovery/available_servers"
+
+// Entry is the part of disc.Entry a client uses. DelegatedServers holds the
+// 33 byte public keys of the client's servers one after the other.
+type Entry struct {
+	Version           str
+	Sequence          i64
+	Timestamp         i64
+	Static            []ui8
+	Protocol          str
+	ClientPresent     bool
+	DelegatedServers  []ui8
+	ServerPresent     bool
+	ServerAddress     str
+	AvailableSessions i64
+}
+
+// PubKeyLength is the length of cipher.PubKey.
+var PubKeyLength i32 = 33
+
+func hexDigitValue(c ui8) (value i32) {
+	value = -1
+	if c >= 48UB && c <= 57UB {
+		value = ui8.i32(c - 48UB)
+	} else if c >= 97UB && c <= 102UB {
+		value = ui8.i32(c-97UB) + 10
+	} else if c >= 65UB && c <= 70UB {
+		value = ui8.i32(c-65UB) + 10
+	}
+}
+
+// PubKeyOfHex decodes a public key from its 66 hex digits.
+func PubKeyOfHex(text []ui8) (pk []ui8, decoded bool) { global PubKeyLength
+	if len(text) != PubKeyLength*2 {
+		return
+	}
+	for i := 0; i < PubKeyLength; i++ {
+		var high i32 = hexDigitValue(text[2*i])
+		var low i32 = hexDigitValue(text[2*i+1])
+		if high < 0 || low < 0 {
+			return
+		}
+		pk = append(pk, i32.ui8(high*16+low))
+	}
+	decoded = true
+}
+
+// HexOfBytes returns bytes as lowercase hex, as cipher.PubKey.String does.
+func HexOfBytes(bytes []ui8) (text str) {
+	var digits []ui8 = string.BytesOfString("0123456789abcdef")
+	var out []ui8
+	for i := 0; i < len(bytes); i++ {
+		var high ui8 = bytes[i] / 16UB
+		var low ui8 = bytes[i] % 16UB
+		out = append(out, digits[ui8.i32(high)])
+		out = append(out, digits[ui8.i32(low)])
+	}
+	text = string.StringOfBytes(out)
+}
+
+// EntryPath is the path of the entry of pk.
+func EntryPath(pk []ui8) (path str) { global EntryPathPrefix
+	path = string.Concatenation(EntryPathPrefix, HexOfBytes(pk))
+}
+
+// entryIntMember returns the integer member key of object, 0 when absent.
+func entryIntMember(object i32, key str) (value i64, decoded bool) {
+	var member i32 = json.ObjectMember(object, key)
+	decoded = true
+	if member >= 0 {
+		value, decoded = json.ValueInt(member)
+	}
+}
+
+// EntryOfValue reads the entry of JSON value index of the parsed document.
+func EntryOfValue(index i32) (entry Entry, decoded bool) { global json.KindObject
+	if json.ValueKind(index) != json.KindObject {
+		return
+	}
+	entry.Version = json.ValueString(json.ObjectMember(index, "version"))
+	entry.Protocol = json.ValueString(json.ObjectMember(index, "protocol"))
+	var sequenceDecoded bool
+	var timestampDecoded bool
+	entry.Sequence, sequenceDecoded = entryIntMember(index, "sequence")
+	entry.Timestamp, timestampDecoded = entryIntMember(index, "timestamp")
+	var staticDecoded bool
+	entry.Static, staticDecoded = PubKeyOfHex(json.ValueBytes(json.ObjectMember(index, "static")))
+	decoded = sequenceDecoded && timestampDecoded && staticDecoded
+
+	var client i32 = json.ObjectMember(index, "client")
+	if json.ValueKind(client) == json.KindObject {
+		entry.ClientPresent = true
+		var servers i32 = json.ObjectMember(client, "delegated_servers")
+		var count i32 = json.ArrayLength(servers)
+		for i := 0; i < count; i++ {
+			var pk []ui8
+			var pkDecoded bool
+			pk, pkDecoded = PubKeyOfHex(json.ValueBytes(json.ArrayElement(servers, i)))
+			decoded = decoded && pkDecoded
+			for j := 0; j < len(pk); j++ {
+				entry.DelegatedServers = append(entry.DelegatedServers, pk[j])
+			}
+		}
+	}
+
+	var server i32 = json.ObjectMember(index, "server")
+	if json.ValueKind(server) == json.KindObject {
+		entry.ServerPresent = true
+		entry.ServerAddress = json.ValueString(json.ObjectMember(server, "address"))
+		var sessionsDecoded bool
+		entry.AvailableSessions, sessionsDecoded = entryIntMember(server, "availableSessions")
+		decoded = decoded && sessionsDecoded
+	}
+}
+
+// EntryParse reads the body of an entry lookup.
+func EntryParse(body []ui8) (entry Entry, decoded bool) {
+	if !json.DocumentParse(body) {
+		return
+	}
+	entry, decoded = EntryOfValue(0)
+}
+
+// EntryListParse parses the body of an available servers lookup, an array
+// of entries, and returns their count. EntryListAt then reads each one.
+func EntryListParse(body []ui8) (count i32, parsed bool) { global json.KindArray
+	if !json.DocumentParse(body) || json.ValueKind(0) != json.KindArray {
+		return
+	}
+	count = json.ArrayLength(0)
+	parsed = true
+}
+
+// EntryListAt reads entry position of the list EntryListParse parsed.
+func EntryListAt(position i32) (entry Entry, decoded bool) {
+	entry, decoded = EntryOfValue(json.ArrayElement(0, position))
+}
+
+// ErrorMessageParse returns the message of an error body, an HTTPMessage.
+func ErrorMessageParse(body []ui8) (message str, parsed bool) {
+	if !json.DocumentParse(body) {
+		return
+	}
+	var member i32 = json.ObjectMember(0, "message")
+	message = json.ValueString(member)
+	parsed = member >= 0
+}
+
+// EntryDelegatedServerCount and EntryDelegatedServer read the client's
+// delegated servers.
+func EntryDelegatedServerCount(entry Entry) (count i32) { global PubKeyLength
+	count = len(entry.DelegatedServers) / PubKeyLength
+}
+
+func EntryDelegatedServer(entry Entry, position i32) (pk []ui8) { global PubKeyLength
+	for i := 0; i < PubKeyLength; i++ {
+		pk = append(pk, entry.DelegatedServers[position*PubKeyLength+i])
+	}
+}
