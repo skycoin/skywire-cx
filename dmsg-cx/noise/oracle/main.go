@@ -11,6 +11,7 @@ import (
 	"crypto/mlkem"
 	"crypto/mlkem/mlkemtest"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -295,6 +296,9 @@ func vectorsRun(w io.Writer, cxPath string) error {
 	if err := framesRun(p, "responder", responder, initiator, vectorPayloadsResponder); err != nil {
 		return err
 	}
+	if err := windowRun(p, initiator, responder); err != nil {
+		return err
+	}
 	if cxPath == "" {
 		return nil
 	}
@@ -447,4 +451,40 @@ func main() {
 		fmt.Fprintln(os.Stderr, "oracle:", err)
 		os.Exit(1)
 	}
+}
+
+// windowNonces are the nonces of the nonce window vectors, in arrival order:
+// out of order, replays, a jump past the window, too old nonces, zero, and
+// a forged frame (windowForgedIndex) whose nonce is then replayed.
+var windowNonces = []uint64{2, 1, 2, 3, 1030, 7, 6, 7, 5, 1029, 1031, 3000, 1977, 1976, 2500, 3001, 2999, 0, 3002, 3002, 3003}
+
+const windowForgedIndex = 18
+
+// windowRun seals one frame body per nonce as the session's writeObject
+// does, and opens them in order with DecryptWithNonceWindow, the way a dmsg
+// session reads its signed objects.
+func windowRun(p vectorPrinter, sender, receiver *noise.Noise) error {
+	window := noise.NewNonceWindow()
+	var opened []byte
+	for i, nonce := range windowNonces {
+		payload := []byte(fmt.Sprintf("window frame %d", i+1))
+		body := binary.BigEndian.AppendUint64(nil, nonce)
+		body = append(body, sender.SealWithNonce(nonce, payload)...)
+		if i == windowForgedIndex {
+			body[len(body)-1] ^= 1
+		}
+		got, err := receiver.DecryptWithNonceWindow(window, body)
+		p.bytes(fmt.Sprintf("window_body_%d", i+1), body)
+		if err != nil {
+			opened = append(opened, 0)
+			continue
+		}
+		if !bytes.Equal(got, payload) {
+			return fmt.Errorf("window frame %d decrypts to other bytes", i+1)
+		}
+		opened = append(opened, 1)
+		p.bytes(fmt.Sprintf("window_payload_%d", i+1), got)
+	}
+	p.bytes("window_opened", opened)
+	return nil
 }

@@ -509,3 +509,90 @@ func TransportOpen(hs *HandshakeState, body []ui8) (payload []ui8, opened bool) 
 		hs.TransportReceiveNonce = nonce
 	}
 }
+
+// NonceWindowSize is how many nonces below the highest one a NonceWindow
+// still accepts once each (pkg/dmsg/noise/nonce_window.go).
+var NonceWindowSize ui64 = 1024UL
+
+// NonceWindow is dmsg's replay window for frames that may arrive out of
+// order. Bitmap has NonceWindowSize bits, one per nonce modulo the size.
+type NonceWindow struct {
+	NonceMax ui64
+	Bitmap   []ui64
+}
+
+// NonceWindowNew returns an empty window, as noise.NewNonceWindow.
+func NonceWindowNew() (window NonceWindow) { global NonceWindowSize
+	for i := 0UL; i < NonceWindowSize/64UL; i++ {
+		window.Bitmap = append(window.Bitmap, 0UL)
+	}
+}
+
+func nonceWindowBitSet(window *NonceWindow, nonce ui64) { global NonceWindowSize
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	window.Bitmap[word] = window.Bitmap[word] | 1UL<<(index%64UL)
+}
+
+func nonceWindowBitClear(window *NonceWindow, nonce ui64) { global NonceWindowSize
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	window.Bitmap[word] = window.Bitmap[word] &^ (1UL << (index % 64UL))
+}
+
+func nonceWindowBitTest(window *NonceWindow, nonce ui64) (set bool) { global NonceWindowSize
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	set = window.Bitmap[word]&(1UL<<(index%64UL)) != 0UL
+}
+
+// NonceWindowCheck accepts nonce and records it, or refuses zero, a nonce
+// seen before and one NonceWindowSize or more below the highest
+// (NonceWindow.Check).
+func NonceWindowCheck(window *NonceWindow, nonce ui64) (accepted bool) { global NonceWindowSize
+	if nonce == 0UL {
+		return
+	}
+	accepted = true
+	if window.NonceMax == 0UL {
+		window.NonceMax = nonce
+		nonceWindowBitSet(window, nonce)
+		return
+	}
+	if nonce > window.NonceMax {
+		if nonce-window.NonceMax >= NonceWindowSize {
+			for i := 0; i < len(window.Bitmap); i++ {
+				window.Bitmap[i] = 0UL
+			}
+		} else {
+			for i := window.NonceMax + 1UL; i <= nonce; i++ {
+				nonceWindowBitClear(window, i)
+			}
+		}
+		window.NonceMax = nonce
+		nonceWindowBitSet(window, nonce)
+		return
+	}
+	if window.NonceMax-nonce >= NonceWindowSize || nonceWindowBitTest(window, nonce) {
+		accepted = false
+		return
+	}
+	nonceWindowBitSet(window, nonce)
+}
+
+// TransportOpenNonceWindow returns the payload of a frame body that may
+// arrive out of order, as DecryptWithNonceWindow, which dmsg sessions read
+// their signed objects with. The window records the nonce before the tag is
+// checked, as Go does, so a forged frame still uses up its nonce.
+func TransportOpenNonceWindow(hs *HandshakeState, window *NonceWindow, body []ui8) (payload []ui8, opened bool) {
+	if !HandshakeFinished(hs) || hs.Failed || len(body) < 8 {
+		return
+	}
+	if !NonceWindowCheck(window, uint64OfBytesBigEndian(body, 0)) {
+		return
+	}
+	if len(body) < 8+16 {
+		return
+	}
+	payload, opened = cipher.ChaCha20Poly1305Open(hs.TransportReceiveKey, chachaNonceOfCounter(uint64OfBytesBigEndian(body, 0)), []ui8{}, bytesRange(body, 8, len(body)-8))
+}

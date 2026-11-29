@@ -20,7 +20,8 @@ noise layer, then frames and the client session, then discovery. Milestone
 | --- | --- | --- |
 | Noise handshake (XK, secp256k1, ChaCha20-Poly1305, SHA-256, ML-KEM-768 hybrid) | ported, byte identical | `dmsg-cx/noise` |
 | Noise transport frames (length prefix, nonce, AEAD) | ported, byte identical | `dmsg-cx/noise` |
-| Session signed objects and the nonce window | not started | |
+| Nonce window for out of order frames (`DecryptWithNonceWindow`) | ported, same accept and refuse decisions | `dmsg-cx/noise` |
+| Session signed objects | not started | |
 | Stream multiplexing (yamux, smux) | not started | |
 | Discovery client | not started | |
 
@@ -45,6 +46,12 @@ The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
   The 5000 byte payload spans two frames. Both directions pass.
 - `make check-noise-vectors` regenerates the vectors from the Go code and
   fails when they differ from the committed ones.
+- The nonce window vectors are 21 frame bodies that arrive out of order,
+  replayed, too old, with nonce 0, past a jump of more than the window, and
+  one forged frame whose nonce is then sent again. Go opened them with
+  `DecryptWithNonceWindow`. CX opens the same 13 and refuses the same 8.
+  A forged frame uses up its nonce in both, as Go records the nonce before
+  it checks the tag.
 
 ### Gaps closed in skycoin-cx
 
@@ -71,11 +78,11 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
   core, not on the vm or in a native executable. The noise package runs on
   the old loop.
 - CX has no constants, so the frame limits are globals.
-- The session reads its signed objects with a nonce window that accepts
-  frames out of order (`DecryptWithNonceWindow`). `noise.TransportOpen`
-  accepts only increasing nonces, as the ReadWriter does. The window is the
-  first piece of the next step.
-- The next step also needs the signed object format, stream multiplexing
+- The CX compiler panics on a conversion call inside an index, such as
+  `bitmap[ui64.i32(index / 64UL)]` ("type is not cx argument deprecate"
+  in `PostfixExpressionArray`). The nonce window puts the index in a local
+  first.
+- The next step needs the signed object format, stream multiplexing
   (yamux or smux, whichever the servers negotiate), and the dmsg discovery
   HTTP client to find servers.
 

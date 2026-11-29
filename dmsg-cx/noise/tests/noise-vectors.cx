@@ -131,3 +131,143 @@ func ResponderFrame1() (value []ui8) {
 func ResponderFrame2() (value []ui8) {
 	value = bytesOfHex("001b0000000000000002448ca3bed1cef34ef17e3ef07b243ddabf7ba7")
 }
+
+func WindowBody1() (value []ui8) {
+	value = bytesOfHex("0000000000000002cf6d1cd53698519cee3a07670e184c46ba5430a1720e6bc983f04bbb7999")
+}
+
+func WindowPayload1() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d652031")
+}
+
+func WindowBody2() (value []ui8) {
+	value = bytesOfHex("0000000000000001e12267c1bf0edb09c8b13c5d857333834e01956b5d5db0bef90fe3c57f89")
+}
+
+func WindowPayload2() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d652032")
+}
+
+func WindowBody3() (value []ui8) {
+	value = bytesOfHex("0000000000000002cf6d1cd53698519cee3a07670e1a86b426052e5c782308e49980edee05f5")
+}
+
+func WindowBody4() (value []ui8) {
+	value = bytesOfHex("000000000000000343665631157465c62f064ac4caa65536c3a1910fbf51e69f2f870c2a4bda")
+}
+
+func WindowPayload4() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d652034")
+}
+
+func WindowBody5() (value []ui8) {
+	value = bytesOfHex("0000000000000406709cd979882d395dd245b2e2dfdf516b4939c2f37fafcfd2a0092ea4f6de")
+}
+
+func WindowPayload5() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d652035")
+}
+
+func WindowBody6() (value []ui8) {
+	value = bytesOfHex("00000000000000071d3a38fbaa4b865b9a0d011802ab8d6e582443cd5fed9bc314605ecc1908")
+}
+
+func WindowPayload6() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d652036")
+}
+
+func WindowBody7() (value []ui8) {
+	value = bytesOfHex("0000000000000006de95cd31a43f198e2ae5728c3a613559aaf1feed7f258d40de5f6d658b71")
+}
+
+func WindowBody8() (value []ui8) {
+	value = bytesOfHex("00000000000000071d3a38fbaa4b865b9a0d011802a5d62537e557c50a0eac49aad92c776b09")
+}
+
+func WindowBody9() (value []ui8) {
+	value = bytesOfHex("00000000000000050a73eaac89062f5070d0a37ed541ff8eeb377b28c65f5d668438554f9a26")
+}
+
+func WindowBody10() (value []ui8) {
+	value = bytesOfHex("0000000000000405f3533f3c49419e50d61cbe9bf83cdca87192804ccdc2e5309e44039404cc86")
+}
+
+func WindowPayload10() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203130")
+}
+
+func WindowBody11() (value []ui8) {
+	value = bytesOfHex("00000000000004077cd0d6e5c241c7039d24ed86d281ac13e4860c1c9a1e3333551479aa5ec7b2")
+}
+
+func WindowPayload11() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203131")
+}
+
+func WindowBody12() (value []ui8) {
+	value = bytesOfHex("0000000000000bb83660246520f284e54b349aa59fa00f7717e122b64f55dbefcc5b9576f2261c")
+}
+
+func WindowPayload12() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203132")
+}
+
+func WindowBody13() (value []ui8) {
+	value = bytesOfHex("00000000000007b9c6a48a78fcef24bdc8cb439f06cbcfe25594665b73f5465860abeb41d72bf3")
+}
+
+func WindowPayload13() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203133")
+}
+
+func WindowBody14() (value []ui8) {
+	value = bytesOfHex("00000000000007b8e838a17b1af42438ecabea1779358defffa92973a2c026ddbd91a6ae9e1ac2")
+}
+
+func WindowBody15() (value []ui8) {
+	value = bytesOfHex("00000000000009c46be781c43e64d5c93be3b9c47f0bc8eeb3d422cb2930e8090d51587fb3e843")
+}
+
+func WindowPayload15() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203135")
+}
+
+func WindowBody16() (value []ui8) {
+	value = bytesOfHex("0000000000000bb9cf938e715e7fb2ca55c4c3b2f53dd1228357023b2a8c0046c695f063060ed6")
+}
+
+func WindowPayload16() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203136")
+}
+
+func WindowBody17() (value []ui8) {
+	value = bytesOfHex("0000000000000bb7833aa61bd8a4ba21d751ef9554208d3803647b2a9558fe89939196554e3a2f")
+}
+
+func WindowPayload17() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203137")
+}
+
+func WindowBody18() (value []ui8) {
+	value = bytesOfHex("00000000000000001984b3439d30b0611ac854abdd121b2cafd25b6c92b236d6726e6f545948e6")
+}
+
+func WindowBody19() (value []ui8) {
+	value = bytesOfHex("0000000000000bbaa0ab9fbb041eea616187b6f21e75048cc9685b440fc876450a5d7906c1d71a")
+}
+
+func WindowBody20() (value []ui8) {
+	value = bytesOfHex("0000000000000bbaa0ab9fbb041eea616187b6f21e760d13e99dee8dcb2197f3edc428075d5d48")
+}
+
+func WindowBody21() (value []ui8) {
+	value = bytesOfHex("0000000000000bbb480d93deca2d0b83cb3eac4d834ba992e59277e43b14d5a13ca18a4ff27530")
+}
+
+func WindowPayload21() (value []ui8) {
+	value = bytesOfHex("77696e646f77206672616d65203231")
+}
+
+func WindowOpened() (value []ui8) {
+	value = bytesOfHex("010100010101000000010101010001010100000001")
+}
