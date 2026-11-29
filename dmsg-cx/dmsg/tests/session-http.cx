@@ -1,0 +1,171 @@
+// A CX dmsg client sends an HTTP GET over a dmsg stream, the way skywire
+// reaches its services by dmsg address, such as the dmsg discovery at
+// dmsg://022e607e0914d6e7ccda7587f95790c09e126bbd506cc476a1eda852325aadd1aa:80.
+//
+//	cx --enable=cipher,net <dmsg-cx packages> session-http.cx ++SERVER-PK ++SERVER-HOST ++SERVER-PORT ++DST-PK ++DST-PORT ++PATH
+//
+// It dials the server with a new random key, opens a stream to DST-PK at
+// DST-PORT through it, and prints the status and body of the response. For
+// a discovery path it also reads the body as entries.
+package main
+
+import "disc"
+import "dmsg"
+import "http"
+import "sys/cipher"
+import "sys/net"
+import "sys/os"
+import "sys/string"
+
+var socketBuffer [16384]ui8
+var argumentBuffer [512]ui8
+
+var connectionHandle i32
+var connectionPending []ui8
+
+func argumentText(index i32) (text str) { global argumentBuffer
+	var length i32 = os.ArgRead(index, argumentBuffer)
+	var out []ui8
+	for i := 0; i < length; i++ {
+		out = append(out, argumentBuffer[i])
+	}
+	text = string.StringOfBytes(out)
+}
+
+func connectionFlush() { global connectionHandle, connectionPending, socketBuffer
+	var output []ui8 = dmsg.SessionOutputTake()
+	for i := 0; i < len(output); i++ {
+		connectionPending = append(connectionPending, output[i])
+	}
+	if len(connectionPending) == 0 {
+		return
+	}
+	var length i32 = len(connectionPending)
+	if length > 16384 {
+		length = 16384
+	}
+	for i := 0; i < length; i++ {
+		socketBuffer[i] = connectionPending[i]
+	}
+	var queued i32 = net.Write(connectionHandle, socketBuffer, length)
+	var rest []ui8
+	for i := queued; i < len(connectionPending); i++ {
+		rest = append(rest, connectionPending[i])
+	}
+	connectionPending = rest
+}
+
+// bodyPrint prints what the body holds: entries for a discovery path, else
+// the start of the text.
+func bodyPrint(path str, body []ui8) { global disc.AvailableServersPath, disc.EntryPathPrefix
+	var count i32
+	var parsed bool
+	var entry disc.Entry
+	if string.EqualityByByteValue(path, disc.AvailableServersPath) {
+		count, parsed = disc.EntryListParse(body)
+		printf("available servers: %d\n", count)
+		for i := 0; i < count; i++ {
+			entry, parsed = disc.EntryListAt(i)
+			printf("server %s %s sessions %d\n", disc.HexOfBytes(entry.Static), entry.ServerAddress, entry.AvailableSessions)
+		}
+		return
+	}
+	if string.ByteIndexOfFirstSubstring(path, disc.EntryPathPrefix) == 0 {
+		entry, parsed = disc.EntryParse(body)
+		printf("entry %s sequence %d servers %d address %s\n", disc.HexOfBytes(entry.Static), entry.Sequence, disc.EntryDelegatedServerCount(entry), entry.ServerAddress)
+		return
+	}
+	var shown []ui8
+	for i := 0; i < len(body) && i < 400; i++ {
+		shown = append(shown, body[i])
+	}
+	printf("%s\n", string.StringOfBytes(shown))
+}
+
+func main() { global connectionHandle, socketBuffer, dmsg.StreamStateRequested, dmsg.StreamStateAccepted
+	var decoded bool
+	var serverPK []ui8
+	serverPK, decoded = disc.PubKeyOfHex(string.BytesOfString(argumentText(0)))
+	var serverHost str = argumentText(1)
+	var serverPort i32 = string.ParseDecimalI32(argumentText(2))
+	var dstPK []ui8
+	dstPK, decoded = disc.PubKeyOfHex(string.BytesOfString(argumentText(3)))
+	var dstPort i32 = string.ParseDecimalI32(argumentText(4))
+	var path str = argumentText(5)
+
+	var localPK []ui8
+	var localSK []ui8
+	localPK, localSK = cipher.KeyPairGenerate()
+	printf("client %s dials server %s at %s:%d\n", disc.HexOfBytes(localPK), disc.HexOfBytes(serverPK), serverHost, serverPort)
+	dmsg.SessionClientStart(localSK, serverPK)
+	connectionHandle = net.TCPDial(serverHost, serverPort)
+
+	var stream i32 = -1
+	var requested bool
+	var received []ui8
+	var status i32
+	var body []ui8
+	var complete bool
+	var failed bool
+	var done bool
+	var start i64 = net.Clock()
+	for !done && net.Clock()-start < 30000L {
+		var count i32 = net.Update(500)
+		for i := 0; i < count; i++ {
+			var handle i32
+			var trigger i32
+			var message i32
+			var detail i32
+			handle, trigger, message, detail = net.ReadyNext()
+			if handle == connectionHandle && trigger == net.TriggerData {
+				var length i32 = net.Read(handle, message, socketBuffer, 0)
+				var arrived []ui8
+				for j := 0; j < length; j++ {
+					arrived = append(arrived, socketBuffer[j])
+				}
+				dmsg.SessionInputFeed(arrived)
+			}
+			if handle == connectionHandle && (trigger == net.TriggerClosed || trigger == net.TriggerError) {
+				printf("server connection ended: trigger %d detail %d\n", trigger, detail)
+				done = true
+				failed = true
+			}
+		}
+		if dmsg.SessionFailed() {
+			printf("session failed\n")
+			done = true
+			failed = true
+		}
+		if dmsg.SessionEstablished() && stream < 0 {
+			printf("session handshake ok\n")
+			stream = dmsg.StreamDial(dstPK, dstPort)
+		}
+		if stream >= 0 && !done {
+			var state i32 = dmsg.StreamState(stream)
+			if state == dmsg.StreamStateAccepted {
+				if !requested {
+					printf("stream accepted by %s\n", disc.HexOfBytes(dstPK))
+					var written bool = dmsg.StreamWrite(stream, http.RequestGet("dmsg", path))
+					requested = true
+				}
+				var arrived []ui8 = dmsg.StreamRead(stream)
+				for j := 0; j < len(arrived); j++ {
+					received = append(received, arrived[j])
+				}
+				status, body, complete, failed = http.ResponseParse(received, dmsg.StreamRemoteClosed(stream))
+				done = complete || failed
+			} else if state != dmsg.StreamStateRequested {
+				printf("stream not accepted: state %d code %d\n", state, dmsg.StreamErrCode(stream))
+				done = true
+				failed = true
+			}
+		}
+		connectionFlush()
+	}
+	var closed bool = net.Close(connectionHandle)
+	if complete {
+		printf("status %d, %d body bytes\n", status, len(body))
+		bodyPrint(path, body)
+	}
+	test(complete && !failed, true, "the HTTP response came over the dmsg stream")
+}

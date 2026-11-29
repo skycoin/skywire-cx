@@ -4,6 +4,7 @@
 //	oracle vectors -cx FILE  prints the signed object vectors, and writes them as CX
 //	oracle discovery        serves dmsg discovery on localhost and prints what the CX test must read
 //	oracle session          runs a local dmsg network with a Go client that echoes port 80
+//	oracle public           the same with a public dmsg server in place of the local one
 //	oracle verify            reads "name pk-hex object-hex" lines and checks each signature
 package main
 
@@ -305,6 +306,8 @@ func main() {
 	flags := flag.NewFlagSet(os.Args[1], flag.ExitOnError)
 	cxPath := flags.String("cx", "", "file the vectors command also writes as the CX package dmsgvectors")
 	listen := flags.String("listen", "127.0.0.1:0", "address the discovery command serves on")
+	publicPK := flags.String("server-pk", "0255117bf8d4687dacd5f7ac4c241f008060f1972911552a5b67b76f0e7922f5c7", "public dmsg server the public command uses")
+	publicAddress := flags.String("server-address", "172.105.179.5:30085", "TCP address of that server")
 	keepPath := flags.String("keep", "", "vectors file whose still valid signatures the vectors command keeps")
 	flags.Parse(os.Args[2:]) //nolint:errcheck
 	var err error
@@ -317,7 +320,9 @@ func main() {
 	case "discovery":
 		err = discoveryRun(*listen)
 	case "session":
-		err = sessionRun(*listen)
+		err = sessionRun(*listen, "", "")
+	case "public":
+		err = sessionRun(*listen, *publicPK, *publicAddress)
 	case "verify":
 		err = verifyRun(os.Stdin)
 	default:
@@ -397,7 +402,7 @@ func discoveryEntryLine(prefix string, e *disc.Entry) string {
 func discoveryRun(listen string) error {
 	log := logging.MustGetLogger("dmsg-discovery")
 	logging.SetLevel(logging.WarnLevel)
-	address, err := discoveryServe(listen)
+	address, _, err := discoveryServe(listen)
 	if err != nil {
 		return err
 	}
@@ -599,24 +604,27 @@ func yamuxVectorsRun(p vectorPrinter) error {
 
 // discoveryServe serves skywire's dmsg discovery API with an in-memory
 // store on listen and returns its URL.
-func discoveryServe(listen string) (string, error) {
+func discoveryServe(listen string) (string, store.Storer, error) {
 	log := logging.MustGetLogger("dmsg-discovery")
 	ln, err := net.Listen("tcp", listen)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
-	api := discoveryapi.New(log, store.NewMock(), metrics.NewEmpty(), true, false, false, "", "", 0)
+	db := store.NewMock()
+	api := discoveryapi.New(log, db, metrics.NewEmpty(), true, false, false, "", "", 0)
 	go http.Serve(ln, api) //nolint:errcheck,gosec
-	return "http://" + ln.Addr().String(), nil
+	return "http://" + ln.Addr().String(), db, nil
 }
 
-// sessionRun runs a local dmsg network of skywire's Go code: a discovery,
-// a dmsg server, and a dmsg client that echoes every stream on port 80. It
-// prints the discovery port, the keys the CX client needs, and a line per
-// echoed stream, and runs until stdin closes.
-func sessionRun(listen string) error {
+// sessionRun runs a dmsg network of skywire's Go code: a discovery, a dmsg
+// server, and a dmsg client that echoes every stream on port 80. It prints
+// the discovery port, the keys the CX client needs, and a line per echoed
+// stream, and runs until stdin closes. With publicPK and publicAddress the
+// server is that public dmsg server, which the local discovery lists, and
+// no local server runs.
+func sessionRun(listen, publicPK, publicAddress string) error {
 	logging.SetLevel(logging.WarnLevel)
-	address, err := discoveryServe(listen)
+	address, db, err := discoveryServe(listen)
 	if err != nil {
 		return err
 	}
@@ -626,14 +634,10 @@ func sessionRun(listen string) error {
 	}
 	ctx := context.Background()
 
-	serverPK, serverSK := keyPairOfLabel("skywire-cx dmsg-cx session server")
-	server := dmsg.NewServer(serverPK, serverSK, discClient(), &dmsg.ServerConfig{MaxSessions: 16, UpdateInterval: dmsg.DefaultUpdateInterval}, nil)
-	serverListener, err := net.Listen("tcp", "127.0.0.1:0")
+	serverPK, err := sessionServerStart(discClient(), db, publicPK, publicAddress)
 	if err != nil {
 		return err
 	}
-	go server.Serve(serverListener, serverListener.Addr().String()) //nolint:errcheck
-	<-server.Ready()
 
 	echoPK, echoSK := keyPairOfLabel("skywire-cx dmsg-cx session echo")
 	echo := dmsg.NewClient(echoPK, echoSK, discClient(), dmsg.DefaultConfig())
@@ -675,4 +679,25 @@ func sessionRun(listen string) error {
 	fmt.Printf("cx-sk %s\n", hex.EncodeToString(cxSK[:]))
 	_, err = io.Copy(io.Discard, os.Stdin)
 	return err
+}
+
+// sessionServerStart starts the local dmsg server of sessionRun, or lists
+// the public server publicPK at publicAddress in the local discovery.
+func sessionServerStart(dc disc.APIClient, db store.Storer, publicPK, publicAddress string) (cipher.PubKey, error) {
+	if publicPK != "" {
+		var pk cipher.PubKey
+		if err := pk.Set(publicPK); err != nil {
+			return pk, err
+		}
+		return pk, db.SetEntry(context.Background(), disc.NewServerEntry(pk, 1, publicAddress, 100), 0)
+	}
+	pk, sk := keyPairOfLabel("skywire-cx dmsg-cx session server")
+	server := dmsg.NewServer(pk, sk, dc, &dmsg.ServerConfig{MaxSessions: 16, UpdateInterval: dmsg.DefaultUpdateInterval}, nil)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return pk, err
+	}
+	go server.Serve(listener, listener.Addr().String()) //nolint:errcheck
+	<-server.Ready()
+	return pk, nil
 }

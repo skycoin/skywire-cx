@@ -13,5 +13,5 @@ The live Go implementation in
 oracle. The CX code must produce the same bytes as the Go code.
 
 The order of work is the noise layer first, then frames and the client
-session, then discovery. Milestone 1 is a CX client that joins the real dmsg
-network.
+session, then discovery. Milestone 1, a CX client that joins the real dmsg
+network, is reached. See [REPORT.md](REPORT.md) and `make demo-public`.
