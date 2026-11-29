@@ -1,0 +1,86 @@
+// The KK vector test: CX makes the two handshake messages, the transport
+// keys and the frames of the KK handshake a dmsg stream runs, as skywire's
+// Go code made them with the same fixed keys. Run from the repository root:
+//
+//	cx --enable=cipher dmsg-cx/noise/noise.cx dmsg-cx/noise/noise-kk.cx dmsg-cx/noise/tests/noise-vectors.cx dmsg-cx/noise/tests/test-noise-kk.cx
+package main
+
+import "noise"
+import "noisevectors"
+
+var vectorMismatchCount i32
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+func vectorCheck(name str, got []ui8, want []ui8) { global vectorMismatchCount
+	if bytesEqual(got, want) {
+		printf("match %s %d bytes\n", name, len(got))
+		return
+	}
+	printf("MISMATCH %s: %d bytes, Go has %d\n", name, len(got), len(want))
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func boolCheck(name str, value bool) { global vectorMismatchCount
+	if value {
+		printf("match %s\n", name)
+		return
+	}
+	printf("MISMATCH %s\n", name)
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func main() { global vectorMismatchCount
+	var initiator noise.HandshakeState = noise.HandshakeKKInitiatorNew(noisevectors.InitiatorStaticSK(), noisevectors.ResponderStaticPK())
+	var responder noise.HandshakeState = noise.HandshakeKKResponderNew(noisevectors.ResponderStaticSK(), noisevectors.InitiatorStaticPK())
+	noise.HandshakeEphemeralSet(&initiator, noisevectors.InitiatorEphemeralSK())
+	noise.HandshakeEphemeralSet(&responder, noisevectors.ResponderEphemeralSK())
+	noise.HandshakeMlkemSeedSet(&initiator, noisevectors.MlkemSeed())
+	noise.HandshakeMlkemRandomSet(&responder, noisevectors.MlkemRandom())
+
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWrite(&initiator)
+	boolCheck("kk message 1 written", written)
+	vectorCheck("kk_handshake_message_1", message, noisevectors.KkHandshakeMessage1())
+	boolCheck("kk message 1 read", noise.HandshakeMessageRead(&responder, noisevectors.KkHandshakeMessage1()))
+	message, written = noise.HandshakeMessageWrite(&responder)
+	boolCheck("kk message 2 written", written)
+	vectorCheck("kk_handshake_message_2", message, noisevectors.KkHandshakeMessage2())
+	boolCheck("kk message 2 read", noise.HandshakeMessageRead(&initiator, noisevectors.KkHandshakeMessage2()))
+	boolCheck("kk both finished", noise.HandshakeFinished(&initiator) && noise.HandshakeFinished(&responder))
+	vectorCheck("kk_transport_key_initiator_to_responder", initiator.TransportSendKey, noisevectors.KkTransportKeyInitiatorToResponder())
+	vectorCheck("kk_transport_key_responder_to_initiator", initiator.TransportReceiveKey, noisevectors.KkTransportKeyResponderToInitiator())
+	vectorCheck("kk responder send key", responder.TransportSendKey, noisevectors.KkTransportKeyResponderToInitiator())
+
+	var frames []ui8
+	var sealed bool
+	frames, sealed = noise.TransportWrite(&initiator, noisevectors.KkInitiatorPayload1())
+	vectorCheck("kk_initiator_frame_1", frames, noisevectors.KkInitiatorFrame1())
+	frames, sealed = noise.TransportWrite(&responder, noisevectors.KkResponderPayload1())
+	vectorCheck("kk_responder_frame_1", frames, noisevectors.KkResponderFrame1())
+	var body []ui8
+	var consumed i32
+	var payload []ui8
+	var opened bool
+	body, consumed = noise.RawFrameNext(noisevectors.KkResponderFrame1())
+	payload, opened = noise.TransportOpen(&initiator, body)
+	vectorCheck("kk responder payload opened", payload, noisevectors.KkResponderPayload1())
+
+	// The wrong remote key fails the handshake at message 1.
+	var stranger noise.HandshakeState = noise.HandshakeKKResponderNew(noisevectors.ResponderStaticSK(), noisevectors.ResponderStaticPK())
+	boolCheck("kk message 1 from another key refused", !noise.HandshakeMessageRead(&stranger, noisevectors.KkHandshakeMessage1()))
+
+	printf("%d mismatches\n", vectorMismatchCount)
+	test(vectorMismatchCount, 0, "the CX KK handshake makes the Go bytes")
+}

@@ -299,6 +299,9 @@ func vectorsRun(w io.Writer, cxPath string) error {
 	if err := windowRun(p, initiator, responder); err != nil {
 		return err
 	}
+	if err := kkRun(p, keys); err != nil {
+		return err
+	}
 	if cxPath == "" {
 		return nil
 	}
@@ -487,4 +490,61 @@ func windowRun(p vectorPrinter, sender, receiver *noise.Noise) error {
 	}
 	p.bytes("window_opened", opened)
 	return nil
+}
+
+// kkRun prints the vectors of the KK handshake a dmsg stream runs between
+// two clients, with the same fixed keys as the XK vectors.
+func kkRun(p vectorPrinter, keys vectorKeys) error {
+	initiator, err := noise.New(noise.HandshakeKK, noise.Config{
+		LocalPK: keys.initiatorStaticPK, LocalSK: keys.initiatorStaticSK,
+		RemotePK: keys.responderStaticPK, Initiator: true,
+	})
+	if err != nil {
+		return err
+	}
+	responder, err := noise.New(noise.HandshakeKK, noise.Config{
+		LocalPK: keys.responderStaticPK, LocalSK: keys.responderStaticSK,
+		RemotePK: keys.initiatorStaticPK,
+	})
+	if err != nil {
+		return err
+	}
+	pool := make(chan flynnnoise.DHKey, 2)
+	pool <- flynnnoise.DHKey{Private: keys.initiatorEphemeralSK[:], Public: keys.initiatorEphemeralPK[:]}
+	pool <- flynnnoise.DHKey{Private: keys.responderEphemeralSK[:], Public: keys.responderEphemeralPK[:]}
+	dmsgKeypairPool = pool
+
+	noiseInitiatorMlkemSet(initiator, keys.mlkemSeed)
+	msg1, err := initiator.MakeHandshakeMessage()
+	if err != nil {
+		return fmt.Errorf("kk message 1: %w", err)
+	}
+	if err := responder.ProcessHandshakeMessage(msg1); err != nil {
+		return fmt.Errorf("kk read message 1: %w", err)
+	}
+	dk, _ := mlkem.NewDecapsulationKey768(keys.mlkemSeed)
+	noiseResponderMlkemSet(responder, dk.EncapsulationKey().Bytes(), keys.mlkemRandom)
+	msg2, err := responder.MakeHandshakeMessage()
+	if err != nil {
+		return fmt.Errorf("kk message 2: %w", err)
+	}
+	if err := initiator.ProcessHandshakeMessage(msg2); err != nil {
+		return fmt.Errorf("kk read message 2: %w", err)
+	}
+	if !initiator.HandshakeFinished() || !responder.HandshakeFinished() || !initiator.PQActive() || !responder.PQActive() {
+		return errors.New("kk handshake did not finish with the hybrid")
+	}
+	p.bytes("kk_handshake_message_1", msg1)
+	p.bytes("kk_handshake_message_2", msg2)
+	initiatorEnc, initiatorDec := noiseTransportKeys(initiator)
+	responderEnc, responderDec := noiseTransportKeys(responder)
+	if initiatorEnc != responderDec || initiatorDec != responderEnc {
+		return errors.New("kk transport keys differ between the peers")
+	}
+	p.bytes("kk_transport_key_initiator_to_responder", initiatorEnc[:])
+	p.bytes("kk_transport_key_responder_to_initiator", initiatorDec[:])
+	if err := framesRun(p, "kk_initiator", initiator, responder, vectorPayloadsInitiator[:1]); err != nil {
+		return err
+	}
+	return framesRun(p, "kk_responder", responder, initiator, vectorPayloadsResponder[:1])
 }
