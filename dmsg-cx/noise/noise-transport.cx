@@ -1,0 +1,168 @@
+// The transport side of the dmsg noise layer: the frames of its ReadWriter
+// and the nonce window a session reads its signed objects with.
+package noise
+
+import "sys/cipher"
+
+// RawFrameWrap prefixes body with its length, 2 bytes big endian
+// (read_writer.go WriteRawFrame). Handshake messages travel this way.
+func RawFrameWrap(body []ui8) (frame []ui8) {
+	var length i32 = len(body)
+	frame = bytesConcatenation([]ui8{i32.ui8(length / 256), i32.ui8(length % 256)}, body)
+}
+
+// RawFrameNext returns the body of the first whole frame of stream and the
+// bytes it takes. consumed is 0 while the frame is incomplete and -1 for a
+// length over RawFrameLengthMax, which dmsg refuses (ReadRawFrame).
+func RawFrameNext(stream []ui8) (body []ui8, consumed i32) { global RawFrameLengthMax
+	if len(stream) < 2 {
+		return
+	}
+	var length i32 = ui8.i32(stream[0])*256 + ui8.i32(stream[1])
+	if length > RawFrameLengthMax {
+		consumed = -1
+		return
+	}
+	if len(stream) < 2+length {
+		return
+	}
+	body = bytesRange(stream, 2, length)
+	consumed = 2 + length
+}
+
+// TransportSeal returns one transport frame of payload, at most
+// TransportPayloadMax bytes: the length prefix, the nonce 8 bytes big endian
+// and the sealed payload. The first nonce is 1 (noise.go encryptAppend).
+func TransportSeal(hs *HandshakeState, payload []ui8) (frame []ui8, sealed bool) { global TransportPayloadMax
+	if !HandshakeFinished(hs) || hs.Failed || len(payload) > TransportPayloadMax {
+		return
+	}
+	hs.TransportSendNonce = hs.TransportSendNonce + 1UL
+	var ciphertext []ui8
+	ciphertext, sealed = cipher.ChaCha20Poly1305Seal(hs.TransportSendKey, chachaNonceOfCounter(hs.TransportSendNonce), []ui8{}, payload)
+	if !sealed {
+		return
+	}
+	frame = RawFrameWrap(bytesConcatenation(bytesOfUint64BigEndian(hs.TransportSendNonce), ciphertext))
+}
+
+// TransportWrite returns the frames of payload of any length, cut every
+// TransportPayloadMax bytes as ReadWriter.Write cuts it.
+func TransportWrite(hs *HandshakeState, payload []ui8) (frames []ui8, sealed bool) { global TransportPayloadMax
+	var start i32
+	sealed = true
+	for start < len(payload) && sealed {
+		var length i32 = len(payload) - start
+		if length > TransportPayloadMax {
+			length = TransportPayloadMax
+		}
+		var frame []ui8
+		frame, sealed = TransportSeal(hs, bytesRange(payload, start, length))
+		frames = bytesConcatenation(frames, frame)
+		start = start + length
+	}
+}
+
+// TransportOpen returns the payload of a frame body, the frame without its
+// length prefix. A nonce not above the last one opened is refused, as
+// decryptAppend refuses it.
+func TransportOpen(hs *HandshakeState, body []ui8) (payload []ui8, opened bool) {
+	if !HandshakeFinished(hs) || hs.Failed || len(body) < 8+16 {
+		return
+	}
+	var nonce ui64 = uint64OfBytesBigEndian(body, 0)
+	if nonce <= hs.TransportReceiveNonce {
+		return
+	}
+	payload, opened = cipher.ChaCha20Poly1305Open(hs.TransportReceiveKey, chachaNonceOfCounter(nonce), []ui8{}, bytesRange(body, 8, len(body)-8))
+	if opened {
+		hs.TransportReceiveNonce = nonce
+	}
+}
+
+// NonceWindowSize is how many nonces below the highest one a NonceWindow
+// still accepts once each (pkg/dmsg/noise/nonce_window.go).
+var NonceWindowSize ui64 = 1024UL
+
+// NonceWindow is dmsg's replay window for frames that may arrive out of
+// order. Bitmap has NonceWindowSize bits, one per nonce modulo the size.
+type NonceWindow struct {
+	NonceMax ui64
+	Bitmap   []ui64
+}
+
+// NonceWindowNew returns an empty window, as noise.NewNonceWindow.
+func NonceWindowNew() (window NonceWindow) { global NonceWindowSize
+	for i := 0UL; i < NonceWindowSize/64UL; i++ {
+		window.Bitmap = append(window.Bitmap, 0UL)
+	}
+}
+
+func nonceWindowBitSet(window *NonceWindow, nonce ui64) { global NonceWindowSize
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	window.Bitmap[word] = window.Bitmap[word] | 1UL<<(index%64UL)
+}
+
+func nonceWindowBitClear(window *NonceWindow, nonce ui64) { global NonceWindowSize
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	window.Bitmap[word] = window.Bitmap[word] &^ (1UL << (index % 64UL))
+}
+
+func nonceWindowBitTest(window *NonceWindow, nonce ui64) (set bool) { global NonceWindowSize
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	set = window.Bitmap[word]&(1UL<<(index%64UL)) != 0UL
+}
+
+// NonceWindowCheck accepts nonce and records it, or refuses zero, a nonce
+// seen before and one NonceWindowSize or more below the highest
+// (NonceWindow.Check).
+func NonceWindowCheck(window *NonceWindow, nonce ui64) (accepted bool) { global NonceWindowSize
+	if nonce == 0UL {
+		return
+	}
+	accepted = true
+	if window.NonceMax == 0UL {
+		window.NonceMax = nonce
+		nonceWindowBitSet(window, nonce)
+		return
+	}
+	if nonce > window.NonceMax {
+		if nonce-window.NonceMax >= NonceWindowSize {
+			for i := 0; i < len(window.Bitmap); i++ {
+				window.Bitmap[i] = 0UL
+			}
+		} else {
+			for i := window.NonceMax + 1UL; i <= nonce; i++ {
+				nonceWindowBitClear(window, i)
+			}
+		}
+		window.NonceMax = nonce
+		nonceWindowBitSet(window, nonce)
+		return
+	}
+	if window.NonceMax-nonce >= NonceWindowSize || nonceWindowBitTest(window, nonce) {
+		accepted = false
+		return
+	}
+	nonceWindowBitSet(window, nonce)
+}
+
+// TransportOpenNonceWindow returns the payload of a frame body that may
+// arrive out of order, as DecryptWithNonceWindow, which dmsg sessions read
+// their signed objects with. The window records the nonce before the tag is
+// checked, as Go does, so a forged frame still uses up its nonce.
+func TransportOpenNonceWindow(hs *HandshakeState, window *NonceWindow, body []ui8) (payload []ui8, opened bool) {
+	if !HandshakeFinished(hs) || hs.Failed || len(body) < 8 {
+		return
+	}
+	if !NonceWindowCheck(window, uint64OfBytesBigEndian(body, 0)) {
+		return
+	}
+	if len(body) < 8+16 {
+		return
+	}
+	payload, opened = cipher.ChaCha20Poly1305Open(hs.TransportReceiveKey, chachaNonceOfCounter(uint64OfBytesBigEndian(body, 0)), []ui8{}, bytesRange(body, 8, len(body)-8))
+}

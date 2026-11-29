@@ -3,7 +3,7 @@
 # CX is the cx binary, built from skycoin-cx at or after skycoin-cx#643.
 CX ?= cx
 NOISE := dmsg-cx/noise
-NOISE_CX := $(NOISE)/noise.cx $(NOISE)/tests/noise-vectors.cx
+NOISE_CX := $(NOISE)/noise.cx $(NOISE)/noise-kk.cx $(NOISE)/noise-transport.cx $(NOISE)/tests/noise-vectors.cx
 DMSG := dmsg-cx/dmsg
 DMSG_CX := dmsg-cx/gob/gob-encoder.cx dmsg-cx/gob/gob-decoder.cx $(DMSG)/objects.cx $(DMSG)/request.cx $(DMSG)/response.cx
 DISC_CX := dmsg-cx/json/json.cx dmsg-cx/http/http.cx
@@ -19,6 +19,7 @@ check-noise-vectors: ## Check that the committed vectors are what skywire's Go c
 
 test-noise-vectors: ## CX makes the handshake messages, keys and frames of the Go vectors
 	$(CX) --enable=cipher $(NOISE_CX) $(NOISE)/tests/test-noise-vectors.cx
+	$(CX) --enable=cipher $(NOISE_CX) $(NOISE)/tests/test-noise-kk.cx
 
 test-noise-interop: ## A CX noise peer against a Go one over TCP on localhost, both ways
 	CX=$(CX) $(NOISE)/tests/interop.sh

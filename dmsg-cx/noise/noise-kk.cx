@@ -1,0 +1,102 @@
+// The KK pattern, Noise_KK_Secp256k1_ChaChaPoly_SHA256, which a dmsg stream
+// runs end to end between two clients inside the stream request and response
+// (pkg/dmsg/dmsg/stream.go prepareFields). Both sides know both static keys.
+// The ML-KEM-768 hybrid rides in the two payloads as in XK.
+package noise
+
+import "sys/cipher"
+import "sys/string"
+
+// handshakeKKStateNew starts the symmetric state with the protocol name,
+// the empty prologue and the pre-messages -> s and <- s.
+func handshakeKKStateNew(initiator bool, localStaticSK []ui8, remoteStaticPK []ui8) (hs HandshakeState) {
+	hs.Initiator = initiator
+	hs.PatternKK = true
+	hs.LocalStaticSK = bytesCopy(localStaticSK)
+	var derived bool
+	hs.LocalStaticPK, derived = cipher.PubKeyOfSecKey(localStaticSK)
+	if !derived || len(remoteStaticPK) != 33 {
+		hs.Failed = true
+	}
+	hs.RemoteStaticPK = bytesCopy(remoteStaticPK)
+	hs.Hash = cipher.Sha256OfBytes(string.BytesOfString("Noise_KK_Secp256k1_ChaChaPoly_SHA256"))
+	hs.ChainingKey = bytesCopy(hs.Hash)
+	symmetricMixHash(&hs, []ui8{})
+	if initiator {
+		symmetricMixHash(&hs, hs.LocalStaticPK)
+		symmetricMixHash(&hs, remoteStaticPK)
+	} else {
+		symmetricMixHash(&hs, remoteStaticPK)
+		symmetricMixHash(&hs, hs.LocalStaticPK)
+	}
+}
+
+// HandshakeKKInitiatorNew starts the side that sends the stream request,
+// and HandshakeKKResponderNew the side that answers it.
+func HandshakeKKInitiatorNew(localStaticSK []ui8, remoteStaticPK []ui8) (hs HandshakeState) {
+	hs = handshakeKKStateNew(true, localStaticSK, remoteStaticPK)
+}
+
+func HandshakeKKResponderNew(localStaticSK []ui8, remoteStaticPK []ui8) (hs HandshakeState) {
+	hs = handshakeKKStateNew(false, localStaticSK, remoteStaticPK)
+}
+
+// handshakeKKMessageWrite writes message 1, -> e, es, ss with the ML-KEM
+// key, or message 2, <- e, ee, se with the ML-KEM ciphertext.
+func handshakeKKMessageWrite(hs *HandshakeState) (message []ui8, written bool) {
+	var payload []ui8
+	handshakeEphemeralTake(hs)
+	message = bytesCopy(hs.LocalEphemeralPK)
+	symmetricMixHash(hs, hs.LocalEphemeralPK)
+	if hs.MessageIndex == 0 {
+		symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteStaticPK)
+		symmetricMixDH(hs, hs.LocalStaticSK, hs.RemoteStaticPK)
+		payload = handshakeMlkemOffer(hs)
+	} else {
+		symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteEphemeralPK)
+		symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteStaticPK)
+		payload = hs.MlkemCiphertext
+	}
+	message = bytesConcatenation(message, symmetricEncryptAndHash(hs, payload))
+	hs.MessageIndex = hs.MessageIndex + 1
+	if HandshakeFinished(hs) {
+		handshakeSplit(hs)
+	}
+	written = !hs.Failed
+}
+
+// handshakeKKMessageRead reads the message the other side wrote.
+func handshakeKKMessageRead(hs *HandshakeState, message []ui8) (read bool) {
+	if len(message) < 33+16 {
+		hs.Failed = true
+		return
+	}
+	hs.RemoteEphemeralPK = bytesRange(message, 0, 33)
+	symmetricMixHash(hs, hs.RemoteEphemeralPK)
+	if hs.MessageIndex == 0 {
+		// e, es, ss as the responder
+		symmetricMixDH(hs, hs.LocalStaticSK, hs.RemoteEphemeralPK)
+		symmetricMixDH(hs, hs.LocalStaticSK, hs.RemoteStaticPK)
+	} else {
+		// e, ee, se as the initiator
+		symmetricMixDH(hs, hs.LocalEphemeralSK, hs.RemoteEphemeralPK)
+		symmetricMixDH(hs, hs.LocalStaticSK, hs.RemoteEphemeralPK)
+	}
+	if hs.Failed {
+		return
+	}
+	var payload []ui8 = symmetricDecryptAndHash(hs, bytesRange(message, 33, len(message)-33))
+	if hs.Failed {
+		return
+	}
+	if hs.MessageIndex == 0 {
+		handshakeMlkemAccept(hs, payload)
+	} else {
+		handshakeMlkemFinish(hs, payload)
+	}
+	hs.MessageIndex = hs.MessageIndex + 1
+	if HandshakeFinished(hs) {
+		handshakeSplit(hs)
+	}
+	read = !hs.Failed
+}

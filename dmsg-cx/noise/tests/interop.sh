@@ -10,7 +10,7 @@ work=$(mktemp -d)
 trap 'kill $(jobs -p) 2>/dev/null || true; rm -rf "$work"' EXIT
 (cd "$noise/oracle" && GOWORK=off go build -o "$work/oracle" .)
 cxrun() {
-	"$cx" --enable=cipher,net "$noise/noise.cx" "$here/noise-vectors.cx" "$here/interop-noise.cx" "$@"
+	"$cx" --enable=cipher,net "$noise/noise.cx" "$noise/noise-kk.cx" "$noise/noise-transport.cx" "$here/noise-vectors.cx" "$here/interop-noise.cx" "$@"
 }
 
 # portWait prints the port a log line "listening ...PORT" names.

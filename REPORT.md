@@ -18,7 +18,7 @@ noise layer, then frames and the client session, then discovery. Milestone
 
 | Part | Status | Folder |
 | --- | --- | --- |
-| Noise handshake (XK, secp256k1, ChaCha20-Poly1305, SHA-256, ML-KEM-768 hybrid) | ported, byte identical | `dmsg-cx/noise` |
+| Noise handshakes (XK for the session, KK for each stream, secp256k1, ChaCha20-Poly1305, SHA-256, ML-KEM-768 hybrid) | ported, byte identical | `dmsg-cx/noise` |
 | Noise transport frames (length prefix, nonce, AEAD) | ported, byte identical | `dmsg-cx/noise` |
 | Nonce window for out of order frames (`DecryptWithNonceWindow`) | ported, same accept and refuse decisions | `dmsg-cx/noise` |
 | Signed objects (stream request and response, gob, signatures) | ported, byte identical | `dmsg-cx/dmsg`, `dmsg-cx/gob` |
@@ -47,6 +47,10 @@ The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
   The 5000 byte payload spans two frames. Both directions pass.
 - `make check-noise-vectors` regenerates the vectors from the Go code and
   fails when they differ from the committed ones.
+- The KK vector test, in `make test-noise-vectors`, makes the two KK
+  messages a stream request and response carry (1233 and 1137 bytes), the
+  transport keys and one frame each way byte for byte as Go, and refuses
+  message 1 at a responder that expects another key. 0 mismatches.
 - The nonce window vectors are 21 frame bodies that arrive out of order,
   replayed, too old, with nonce 0, past a jump of more than the window, and
   one forged frame whose nonce is then sent again. Go opened them with
