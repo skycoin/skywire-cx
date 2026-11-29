@@ -1,0 +1,111 @@
+// The yamux vector test: CX writes the bytes the Go yamux client of dmsg
+// wrote in the same exchange, and reads the bytes the Go server wrote. Run
+// from the repository root:
+//
+//	cx dmsg-cx/yamux/yamux.cx dmsg-cx/dmsg/tests/dmsg-vectors.cx dmsg-cx/yamux/tests/test-yamux-vectors.cx
+package main
+
+import "dmsgvectors"
+import "yamux"
+
+var vectorMismatchCount i32
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+func bytesConcatenation(first []ui8, second []ui8) (out []ui8) {
+	for i := 0; i < len(first); i++ {
+		out = append(out, first[i])
+	}
+	for i := 0; i < len(second); i++ {
+		out = append(out, second[i])
+	}
+}
+
+func vectorCheck(name str, got []ui8, want []ui8) { global vectorMismatchCount
+	if bytesEqual(got, want) {
+		printf("match %s %d bytes\n", name, len(got))
+		return
+	}
+	printf("MISMATCH %s: %d bytes, Go has %d\n", name, len(got), len(want))
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func boolCheck(name str, value bool) { global vectorMismatchCount
+	if value {
+		printf("match %s\n", name)
+		return
+	}
+	printf("MISMATCH %s\n", name)
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func main() { global vectorMismatchCount, yamux.TypeData, yamux.StreamWindowSize
+	yamux.SessionStart()
+	var sent []ui8
+	var stream i32 = yamux.StreamOpen()
+	boolCheck("first client stream is 1", stream == 1)
+	yamux.StreamWrite(stream, dmsgvectors.YamuxRequest())
+	var pingId i32 = yamux.SessionPing()
+	sent = bytesConcatenation(sent, yamux.SessionOutputTake())
+
+	// Everything the Go server wrote, fed in two cuts that split a header.
+	var server []ui8 = dmsgvectors.YamuxServerBytes()
+	var first []ui8
+	var second []ui8
+	for i := 0; i < len(server); i++ {
+		if i < 17 {
+			first = append(first, server[i])
+		} else {
+			second = append(second, server[i])
+		}
+	}
+	yamux.SessionInputFeed(first)
+	yamux.SessionInputFeed(second)
+	boolCheck("session alive", !yamux.SessionFailed())
+	boolCheck("stream acknowledged", yamux.StreamEstablished(stream))
+	vectorCheck("yamux_response", yamux.StreamRead(stream), dmsgvectors.YamuxResponse())
+	boolCheck("ping acknowledged", yamux.SessionPingAcknowledged(pingId))
+	var inbound i32 = yamux.StreamAcceptNext()
+	boolCheck("server stream is 2", inbound == 2)
+	vectorCheck("yamux_inbound", yamux.StreamRead(inbound), dmsgvectors.YamuxInbound())
+	yamux.StreamClose(stream)
+	boolCheck("server closed stream 1", yamux.StreamRemoteClosed(stream))
+	sent = bytesConcatenation(sent, yamux.SessionOutputTake())
+	vectorCheck("yamux_client_bytes", sent, dmsgvectors.YamuxClientBytes())
+
+	// A server that sends past the window breaks the session.
+	yamux.SessionStart()
+	stream = yamux.StreamOpen()
+	var output []ui8 = yamux.SessionOutputTake()
+	var flood []ui8 = yamux.HeaderEncode(yamux.TypeData, 0, stream, yamux.StreamWindowSize+1)
+	for i := 0; i <= yamux.StreamWindowSize; i++ {
+		flood = append(flood, 0UB)
+	}
+	yamux.SessionInputFeed(flood)
+	boolCheck("data past the window fails the session", yamux.SessionFailed())
+
+	// Reading half the window credits it back.
+	yamux.SessionStart()
+	stream = yamux.StreamOpen()
+	output = yamux.SessionOutputTake()
+	var half []ui8 = yamux.HeaderEncode(yamux.TypeData, 0, stream, yamux.StreamWindowSize/2)
+	for i := 0; i < yamux.StreamWindowSize/2; i++ {
+		half = append(half, 1UB)
+	}
+	yamux.SessionInputFeed(half)
+	var read []ui8 = yamux.StreamRead(stream)
+	vectorCheck("window update after half the window", yamux.SessionOutputTake(), yamux.HeaderEncode(1, 0, stream, yamux.StreamWindowSize/2))
+
+	printf("%d mismatches\n", vectorMismatchCount)
+	test(vectorMismatchCount, 0, "the CX yamux client makes and reads the Go bytes")
+}

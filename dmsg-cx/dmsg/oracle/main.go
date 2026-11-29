@@ -7,8 +7,11 @@
 package main
 
 import (
+	"sync"
+
 	"context"
 	"encoding/json"
+	"github.com/0magnet/yamux"
 	"net/http"
 	"time"
 
@@ -242,6 +245,9 @@ func vectorsRun(w io.Writer, cxPath string) error {
 	}
 
 	if err := httpVectorsRun(p); err != nil {
+		return err
+	}
+	if err := yamuxVectorsRun(p); err != nil {
 		return err
 	}
 	if cxPath == "" {
@@ -495,5 +501,98 @@ func httpVectorsRun(p vectorPrinter) error {
 		p.bytes("http_response_"+name, raw)
 		p.bytes("http_response_"+name+"_body", read)
 	}
+	return nil
+}
+
+// connRecorder keeps every byte written to a connection.
+type connRecorder struct {
+	net.Conn
+	mu      sync.Mutex
+	written []byte
+}
+
+func (c *connRecorder) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	c.written = append(c.written, p...)
+	c.mu.Unlock()
+	return c.Conn.Write(p)
+}
+
+func (c *connRecorder) bytes() []byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]byte(nil), c.written...)
+}
+
+// yamuxVectorsRun runs a yamux client and server with dmsg's config over a
+// pipe and prints the bytes each side wrote: the client opens a stream,
+// writes, reads the answer, pings, accepts a stream the server opens, and
+// closes its stream.
+func yamuxVectorsRun(p vectorPrinter) error {
+	clientPipe, serverPipe := net.Pipe()
+	clientConn := &connRecorder{Conn: clientPipe}
+	serverConn := &connRecorder{Conn: serverPipe}
+	client, err := yamux.Client(clientConn, dmsg.YamuxConfig())
+	if err != nil {
+		return err
+	}
+	server, err := yamux.Server(serverConn, dmsg.YamuxConfig())
+	if err != nil {
+		return err
+	}
+	request, response, inbound := payloadOfLength(300), payloadOfLength(200), []byte("inbound stream")
+	p.bytes("yamux_request", request)
+	p.bytes("yamux_response", response)
+	p.bytes("yamux_inbound", inbound)
+
+	stream, err := client.OpenStream()
+	if err != nil {
+		return err
+	}
+	if _, err := stream.Write(request); err != nil {
+		return err
+	}
+	accepted, err := server.AcceptStream()
+	if err != nil {
+		return err
+	}
+	if _, err := io.ReadFull(accepted, make([]byte, len(request))); err != nil {
+		return err
+	}
+	if _, err := accepted.Write(response); err != nil {
+		return err
+	}
+	if _, err := io.ReadFull(stream, make([]byte, len(response))); err != nil {
+		return err
+	}
+	if _, err := client.Ping(); err != nil {
+		return err
+	}
+	opened, err := server.OpenStream()
+	if err != nil {
+		return err
+	}
+	if _, err := opened.Write(inbound); err != nil {
+		return err
+	}
+	clientAccepted, err := client.AcceptStream()
+	if err != nil {
+		return err
+	}
+	if _, err := io.ReadFull(clientAccepted, make([]byte, len(inbound))); err != nil {
+		return err
+	}
+	if err := stream.Close(); err != nil {
+		return err
+	}
+	if err := accepted.Close(); err != nil {
+		return err
+	}
+	if _, err := io.ReadAll(stream); err != nil {
+		return err
+	}
+	time.Sleep(100 * time.Millisecond)
+	p.bytes("yamux_client_bytes", clientConn.bytes())
+	p.bytes("yamux_server_bytes", serverConn.bytes())
 	return nil
 }

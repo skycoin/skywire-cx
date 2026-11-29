@@ -22,7 +22,7 @@ noise layer, then frames and the client session, then discovery. Milestone
 | Noise transport frames (length prefix, nonce, AEAD) | ported, byte identical | `dmsg-cx/noise` |
 | Nonce window for out of order frames (`DecryptWithNonceWindow`) | ported, same accept and refuse decisions | `dmsg-cx/noise` |
 | Signed objects (stream request and response, gob, signatures) | ported, byte identical | `dmsg-cx/dmsg`, `dmsg-cx/gob` |
-| Stream multiplexing (yamux, smux) | not started | |
+| Stream multiplexing (yamux, client side; dmsg servers never offer smux) | ported, byte identical | `dmsg-cx/yamux` |
 | Discovery client (entry and server list lookups over HTTP) | ported, reads what Go reads | `dmsg-cx/disc`, `dmsg-cx/http`, `dmsg-cx/json` |
 
 The noise parameters dmsg uses are listed in
@@ -76,6 +76,11 @@ The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
   servers over TCP. Its six lines match what the Go client reads, among
   them the delegated servers, the sequence, the smux protocol and the
   "entry of public key is not found" message.
+- The yamux vector test, `make test-yamux-vectors`, replays an exchange
+  between dmsg's Go yamux client and server: a stream opened, written
+  and answered, a ping, a stream the server opens, and a close. CX writes
+  the same 360 bytes as the Go client and reads the server's bytes fed in
+  two cuts. 0 mismatches.
 - The public HTTP discovery, `http://dmsgd.skywire.skycoin.com`, answers
   every path with 404 "404 page not found" from its Caddy front on
   2026-11-29, and the CX client reads that answer. The production config
@@ -125,8 +130,7 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
   coordinates as `ui64` bits.
 - CX has no unary `^` on integers, and `field` cannot name a variable.
   The gob code writes `18446744073709551615UL - x`.
-- The next step needs yamux, the stream multiplexer dmsg servers use
-  over TCP unless discovery says smux.
+- The next step is the client session over these parts.
 
 ## skywire-cx
 
