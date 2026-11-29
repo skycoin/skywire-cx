@@ -1,0 +1,187 @@
+// The signed object test: CX encodes the stream requests and responses of
+// dmsg-vectors.cx byte for byte as skywire's Go code, decodes the Go signed
+// objects, checks their signatures, and prints signed objects of its own
+// for the oracle's verify command. Run from the repository root:
+//
+//	cx --enable=cipher dmsg-cx/gob/gob.cx dmsg-cx/dmsg/objects.cx dmsg-cx/dmsg/tests/dmsg-vectors.cx dmsg-cx/dmsg/tests/test-dmsg-objects.cx
+package main
+
+import "dmsg"
+import "dmsgvectors"
+import "sys/string"
+
+var vectorMismatchCount i32
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+func vectorCheck(name str, got []ui8, want []ui8) { global vectorMismatchCount
+	if bytesEqual(got, want) {
+		printf("match %s %d bytes\n", name, len(got))
+		return
+	}
+	printf("MISMATCH %s: %d bytes, Go has %d\n", name, len(got), len(want))
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+func boolCheck(name str, value bool) { global vectorMismatchCount
+	if value {
+		printf("match %s\n", name)
+		return
+	}
+	printf("MISMATCH %s\n", name)
+	vectorMismatchCount = vectorMismatchCount + 1
+}
+
+// uint64OfBytes reads 8 bytes big endian.
+func uint64OfBytes(source []ui8) (value ui64) {
+	for i := 0; i < 8; i++ {
+		value = value<<8UL | ui8.ui64(source[i])
+	}
+}
+
+func hexOfBytes(value []ui8) (text str) {
+	var digits []ui8 = string.BytesOfString("0123456789abcdef")
+	var out []ui8
+	for i := 0; i < len(value); i++ {
+		out = append(out, digits[ui8.i32(value[i]/16UB)])
+		out = append(out, digits[ui8.i32(value[i]%16UB)])
+	}
+	text = string.StringOfBytes(out)
+}
+
+func requestOfVectors() (req dmsg.StreamRequest) {
+	req.Timestamp = 1764400000123456789L
+	req.SrcAddr.PK = dmsgvectors.SrcPK()
+	req.SrcAddr.Port = 49153
+	req.DstAddr.PK = dmsgvectors.DstPK()
+	req.DstAddr.Port = 80
+	req.NoiseMsg = dmsgvectors.RequestNoiseMsg()
+	req.AcceptsServerRefusal = true
+}
+
+func requestIPOfVectors() (req dmsg.StreamRequest) {
+	req.Timestamp = -5L
+	req.SrcAddr.PK = dmsgvectors.SrcPK()
+	req.SrcAddr.Port = 1
+	req.DstAddr.PK = dmsgvectors.ServerPK()
+	req.IPinfo = true
+	req.GeoInfo = true
+}
+
+func main() { global vectorMismatchCount
+	// Encoding: the gob bodies are Go's.
+	var req dmsg.StreamRequest = requestOfVectors()
+	vectorCheck("request_body", dmsg.StreamRequestEncode(req), dmsgvectors.RequestBody())
+	var reqIP dmsg.StreamRequest = requestIPOfVectors()
+	vectorCheck("request_ip_body", dmsg.StreamRequestEncode(reqIP), dmsgvectors.RequestIPBody())
+
+	var resp dmsg.StreamResponse
+	resp.ReqHash = dmsgvectors.RequestHash()
+	resp.Accepted = true
+	resp.NoiseMsg = dmsgvectors.ResponseNoiseMsg()
+	vectorCheck("response_body", dmsg.StreamResponseEncode(resp), dmsgvectors.ResponseBody())
+
+	var refusal dmsg.StreamResponse
+	refusal.ReqHash = dmsgvectors.RequestHash()
+	refusal.ErrCode = 203UL
+	vectorCheck("refusal_body", dmsg.StreamResponseEncode(refusal), dmsgvectors.RefusalBody())
+
+	var respIP dmsg.StreamResponse
+	respIP.ReqHash = dmsg.SignedObjectHash(dmsgvectors.RequestIPSigned())
+	respIP.Accepted = true
+	respIP.IP = []ui8{0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 255UB, 255UB, 203UB, 0UB, 113UB, 7UB}
+	respIP.GeoCountry = "DE"
+	respIP.GeoRegion = "BE"
+	respIP.GeoLatBits = uint64OfBytes(dmsgvectors.ResponseIPGeoLatBits())
+	respIP.GeoLonBits = uint64OfBytes(dmsgvectors.ResponseIPGeoLonBits())
+	respIP.Timestamp = 1764400000999999999L
+	vectorCheck("response_ip_body", dmsg.StreamResponseEncode(respIP), dmsgvectors.ResponseIPBody())
+
+	// Hash and signatures of the Go objects.
+	vectorCheck("request_hash", dmsg.SignedObjectHash(dmsgvectors.RequestSigned()), dmsgvectors.RequestHash())
+	boolCheck("request signed by src", dmsg.SignedObjectVerify(dmsgvectors.RequestSigned(), dmsgvectors.SrcPK()))
+	boolCheck("request not signed by dst", !dmsg.SignedObjectVerify(dmsgvectors.RequestSigned(), dmsgvectors.DstPK()))
+	boolCheck("response signed by dst", dmsg.SignedObjectVerify(dmsgvectors.ResponseSigned(), dmsgvectors.DstPK()))
+	boolCheck("refusal signed by server", dmsg.SignedObjectVerify(dmsgvectors.RefusalSigned(), dmsgvectors.ServerPK()))
+	boolCheck("response_ip signed by server", dmsg.SignedObjectVerify(dmsgvectors.ResponseIPSigned(), dmsgvectors.ServerPK()))
+
+	// Decoding: each Go object decodes to the fields that encode back to it.
+	var decoded bool
+	var goReq dmsg.StreamRequest
+	goReq, decoded = dmsg.SignedObjectStreamRequest(dmsgvectors.RequestSigned())
+	boolCheck("request decoded", decoded)
+	vectorCheck("request decoded and encoded", dmsg.StreamRequestEncode(goReq), dmsgvectors.RequestBody())
+	vectorCheck("request src pk", goReq.SrcAddr.PK, dmsgvectors.SrcPK())
+	boolCheck("request ports", goReq.SrcAddr.Port == 49153 && goReq.DstAddr.Port == 80)
+	boolCheck("request verified", dmsg.StreamRequestVerify(goReq, 0L))
+	boolCheck("request older than last timestamp refused", !dmsg.StreamRequestVerify(goReq, 1764400000123456789L))
+
+	var goReqIP dmsg.StreamRequest
+	goReqIP, decoded = dmsg.SignedObjectStreamRequest(dmsgvectors.RequestIPSigned())
+	boolCheck("request_ip decoded", decoded)
+	vectorCheck("request_ip decoded and encoded", dmsg.StreamRequestEncode(goReqIP), dmsgvectors.RequestIPBody())
+	boolCheck("request_ip fields", goReqIP.Timestamp == -5L && goReqIP.IPinfo && goReqIP.GeoInfo && goReqIP.DstAddr.Port == 0)
+
+	var goResp dmsg.StreamResponse
+	goResp, decoded = dmsg.SignedObjectStreamResponse(dmsgvectors.ResponseSigned())
+	boolCheck("response decoded", decoded)
+	vectorCheck("response decoded and encoded", dmsg.StreamResponseEncode(goResp), dmsgvectors.ResponseBody())
+
+	var goRefusal dmsg.StreamResponse
+	goRefusal, decoded = dmsg.SignedObjectStreamResponse(dmsgvectors.RefusalSigned())
+	boolCheck("refusal decoded", decoded)
+	vectorCheck("refusal decoded and encoded", dmsg.StreamResponseEncode(goRefusal), dmsgvectors.RefusalBody())
+
+	var goRespIP dmsg.StreamResponse
+	goRespIP, decoded = dmsg.SignedObjectStreamResponse(dmsgvectors.ResponseIPSigned())
+	boolCheck("response_ip decoded", decoded)
+	vectorCheck("response_ip decoded and encoded", dmsg.StreamResponseEncode(goRespIP), dmsgvectors.ResponseIPBody())
+	vectorCheck("response_ip ip", goRespIP.IP, respIP.IP)
+
+	var goForeign dmsg.StreamResponse
+	goForeign, decoded = dmsg.SignedObjectStreamResponse(dmsgvectors.ResponseForeignSigned())
+	boolCheck("response_foreign decoded", decoded)
+	vectorCheck("response_foreign req hash", goForeign.ReqHash, dmsgvectors.RequestHash())
+	vectorCheck("response_foreign noise msg", goForeign.NoiseMsg, string.BytesOfString("kk"))
+	boolCheck("response_foreign accepted", goForeign.Accepted)
+
+	// The checks a dialer makes on what comes back.
+	var verified bool
+	var accepted bool
+	verified, accepted = dmsg.StreamResponseVerify(goResp, goReq, dmsgvectors.ServerPK())
+	boolCheck("response verified and accepted", verified && accepted)
+	verified, accepted = dmsg.StreamResponseVerify(goRefusal, goReq, dmsgvectors.ServerPK())
+	boolCheck("refusal verified, not accepted, code 203", verified && !accepted && goRefusal.ErrCode == 203UL)
+	verified, accepted = dmsg.StreamResponseVerify(goRefusal, goReq, dmsgvectors.DstPK())
+	boolCheck("refusal signed by another server refused", !verified)
+	verified, accepted = dmsg.StreamResponseVerify(goResp, goReqIP, dmsgvectors.ServerPK())
+	boolCheck("response to another request refused", !verified)
+	verified, accepted = dmsg.StreamResponseVerify(goRespIP, goReqIP, dmsgvectors.ServerPK())
+	boolCheck("response_ip verified", verified && accepted)
+
+	// CX signs; the oracle's verify command checks these lines with Go.
+	var signed bool
+	var obj []ui8
+	obj, signed = dmsg.StreamRequestSign(&req, dmsgvectors.SrcSK())
+	boolCheck("cx request signed", signed && dmsg.SignedObjectVerify(obj, dmsgvectors.SrcPK()) && bytesEqual(req.Raw, obj))
+	printf("signed request %s %s\n", hexOfBytes(dmsgvectors.SrcPK()), hexOfBytes(obj))
+	obj, signed = dmsg.StreamRequestSign(&reqIP, dmsgvectors.SrcSK())
+	printf("signed request_ip %s %s\n", hexOfBytes(dmsgvectors.SrcPK()), hexOfBytes(obj))
+	obj, signed = dmsg.StreamResponseSign(&resp, dmsgvectors.DstSK())
+	printf("signed response %s %s\n", hexOfBytes(dmsgvectors.DstPK()), hexOfBytes(obj))
+	obj, signed = dmsg.StreamResponseSign(&respIP, dmsgvectors.ServerSK())
+	printf("signed response_ip %s %s\n", hexOfBytes(dmsgvectors.ServerPK()), hexOfBytes(obj))
+
+	printf("%d mismatches\n", vectorMismatchCount)
+	test(vectorMismatchCount, 0, "the CX signed objects are Go's")
+}

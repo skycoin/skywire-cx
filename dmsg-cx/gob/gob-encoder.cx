@@ -1,0 +1,163 @@
+// Package gob is the part of Go's encoding/gob that dmsg's signed objects
+// use. dmsg encodes each object with a new gob.Encoder (pkg/dmsg/dmsg/util.go
+// encodeGob), so every object carries the definitions of its types and then
+// one value. The format is https://pkg.go.dev/encoding/gob.
+package gob
+
+import "sys/string"
+
+// The type ids gob predefines (encoding/gob type.go).
+var TypeIdBool i32 = 1
+var TypeIdInt i32 = 2
+var TypeIdUint i32 = 3
+var TypeIdFloat i32 = 4
+var TypeIdBytes i32 = 5
+var TypeIdString i32 = 6
+var TypeIdComplex i32 = 7
+var TypeIdInterface i32 = 8
+
+// TypeIdFirst is the id gob gives the first type an encoder defines.
+var TypeIdFirst i32 = 64
+
+// The kinds of a defined type: the field number of wireType that holds it.
+var TypeKindArray i32 = 1
+var TypeKindSlice i32 = 2
+var TypeKindStruct i32 = 3
+var TypeKindMap i32 = 4
+var TypeKindGobEncoder i32 = 5
+var TypeKindBinaryMarshaler i32 = 6
+var TypeKindTextMarshaler i32 = 7
+
+// Encoder builds gob bytes in Bytes.
+type Encoder struct {
+	Bytes []ui8
+}
+
+// EncoderUint appends an unsigned integer: one byte below 128, else the
+// negated byte count and the bytes big endian.
+func EncoderUint(e *Encoder, value ui64) {
+	if value < 128UL {
+		e.Bytes = append(e.Bytes, ui64.ui8(value))
+		return
+	}
+	var count i32
+	for v := value; v > 0UL; v = v >> 8UL {
+		count = count + 1
+	}
+	e.Bytes = append(e.Bytes, i32.ui8(256-count))
+	for i := count - 1; i >= 0; i-- {
+		e.Bytes = append(e.Bytes, ui64.ui8(value>>i32.ui64(i*8)))
+	}
+}
+
+// EncoderInt appends a signed integer, its value shifted left one bit and
+// complemented when negative.
+func EncoderInt(e *Encoder, value i64) {
+	var bits ui64 = i64.ui64(value)
+	if value < 0L {
+		EncoderUint(e, (18446744073709551615UL-bits)<<1UL|1UL)
+		return
+	}
+	EncoderUint(e, bits<<1UL)
+}
+
+func EncoderBool(e *Encoder, value bool) {
+	if value {
+		EncoderUint(e, 1UL)
+	} else {
+		EncoderUint(e, 0UL)
+	}
+}
+
+// EncoderBytes appends a byte slice or a string: the length, then the bytes.
+func EncoderBytes(e *Encoder, value []ui8) {
+	EncoderUint(e, i32.ui64(len(value)))
+	for i := 0; i < len(value); i++ {
+		e.Bytes = append(e.Bytes, value[i])
+	}
+}
+
+func EncoderString(e *Encoder, value str) {
+	EncoderBytes(e, string.BytesOfString(value))
+}
+
+// EncoderByteArray appends a [N]uint8 array, which gob sends element by
+// element as unsigned integers.
+func EncoderByteArray(e *Encoder, value []ui8) {
+	EncoderUint(e, i32.ui64(len(value)))
+	for i := 0; i < len(value); i++ {
+		EncoderUint(e, ui8.ui64(value[i]))
+	}
+}
+
+// EncoderFieldDelta starts a struct field: the field number minus the one
+// of the last field sent. Zero ends the struct.
+func EncoderFieldDelta(e *Encoder, fieldNumber i32, last i32) {
+	EncoderUint(e, i32.ui64(fieldNumber-last))
+}
+
+// EncoderCommonType appends wireType's CommonType: the name and the id.
+func encoderCommonType(e *Encoder, name str, id i32) {
+	EncoderUint(e, 1UL)
+	EncoderString(e, name)
+	EncoderUint(e, 1UL)
+	EncoderInt(e, i32.i64(id))
+	EncoderUint(e, 0UL)
+}
+
+// EncoderTypeStructDefine appends the message that defines struct type id
+// with its exported fields, in struct order, and their type ids.
+func EncoderTypeStructDefine(e *Encoder, name str, id i32, fieldNames []str, fieldTypeIds []i32) { global TypeKindStruct
+	var body Encoder
+	EncoderInt(&body, i32.i64(-id))
+	EncoderUint(&body, i32.ui64(TypeKindStruct))
+	EncoderUint(&body, 1UL)
+	encoderCommonType(&body, name, id)
+	EncoderUint(&body, 1UL)
+	EncoderUint(&body, i32.ui64(len(fieldNames)))
+	for i := 0; i < len(fieldNames); i++ {
+		EncoderUint(&body, 1UL)
+		EncoderString(&body, fieldNames[i])
+		EncoderUint(&body, 1UL)
+		EncoderInt(&body, i32.i64(fieldTypeIds[i]))
+		EncoderUint(&body, 0UL)
+	}
+	EncoderUint(&body, 0UL)
+	EncoderUint(&body, 0UL)
+	EncoderMessage(e, body.Bytes)
+}
+
+// EncoderTypeArrayDefine appends the message that defines array type id.
+func EncoderTypeArrayDefine(e *Encoder, name str, id i32, elementTypeId i32, length i32) { global TypeKindArray
+	var body Encoder
+	EncoderInt(&body, i32.i64(-id))
+	EncoderUint(&body, i32.ui64(TypeKindArray))
+	EncoderUint(&body, 1UL)
+	encoderCommonType(&body, name, id)
+	EncoderUint(&body, 1UL)
+	EncoderInt(&body, i32.i64(elementTypeId))
+	EncoderUint(&body, 1UL)
+	EncoderInt(&body, i32.i64(length))
+	EncoderUint(&body, 0UL)
+	EncoderUint(&body, 0UL)
+	EncoderMessage(e, body.Bytes)
+}
+
+// EncoderTypeBinaryMarshalerDefine appends the message that defines type id
+// as one that encodes itself with MarshalBinary.
+func EncoderTypeBinaryMarshalerDefine(e *Encoder, name str, id i32) { global TypeKindBinaryMarshaler
+	var body Encoder
+	EncoderInt(&body, i32.i64(-id))
+	EncoderUint(&body, i32.ui64(TypeKindBinaryMarshaler))
+	EncoderUint(&body, 1UL)
+	encoderCommonType(&body, name, id)
+	EncoderUint(&body, 0UL)
+	EncoderUint(&body, 0UL)
+	EncoderMessage(e, body.Bytes)
+}
+
+// EncoderMessage appends one message: its length, then body.
+func EncoderMessage(e *Encoder, body []ui8) {
+	EncoderBytes(e, body)
+}
+

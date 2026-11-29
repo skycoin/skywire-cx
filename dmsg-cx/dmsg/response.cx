@@ -1,0 +1,155 @@
+// The stream response of pkg/dmsg/dmsg/types.go: its gob encoding,
+// decoding and checks.
+package dmsg
+
+import "gob"
+import "sys/cipher"
+import "sys/string"
+
+// StreamResponseTypeId is the gob id of StreamResponse, and the next id is
+// that of cipher.SHA256. gob numbers types per process in the order it
+// first meets them, so the ids differ between Go processes and readers do
+// not depend on them. 67 is what a process gives after a StreamRequest.
+var StreamResponseTypeId i32 = 67
+
+// StreamResponseEncode returns resp as encodeGob makes it: the definitions
+// of StreamResponse and cipher.SHA256, then the value.
+func StreamResponseEncode(resp StreamResponse) (object []ui8) { global gob.TypeIdBool, gob.TypeIdInt, gob.TypeIdUint, gob.TypeIdFloat, gob.TypeIdBytes, gob.TypeIdString, StreamResponseTypeId
+	var e gob.Encoder
+	gob.EncoderTypeStructDefine(&e, "StreamResponse", StreamResponseTypeId, []str{"ReqHash", "Accepted", "IP", "GeoCountry", "GeoRegion", "GeoLat", "GeoLon", "ErrCode", "NoiseMsg", "Timestamp"}, []i32{StreamResponseTypeId + 1, gob.TypeIdBool, gob.TypeIdBytes, gob.TypeIdString, gob.TypeIdString, gob.TypeIdFloat, gob.TypeIdFloat, gob.TypeIdUint, gob.TypeIdBytes, gob.TypeIdInt})
+	gob.EncoderTypeArrayDefine(&e, "SHA256", StreamResponseTypeId+1, gob.TypeIdUint, 32)
+
+	var value gob.Encoder
+	gob.EncoderInt(&value, i32.i64(StreamResponseTypeId))
+	gob.EncoderFieldDelta(&value, 1, 0)
+	gob.EncoderByteArray(&value, resp.ReqHash)
+	var last i32 = 1
+	if resp.Accepted {
+		gob.EncoderFieldDelta(&value, 2, last)
+		gob.EncoderBool(&value, true)
+		last = 2
+	}
+	if len(resp.IP) > 0 {
+		gob.EncoderFieldDelta(&value, 3, last)
+		gob.EncoderBytes(&value, resp.IP)
+		last = 3
+	}
+	if len(resp.GeoCountry) > 0 {
+		gob.EncoderFieldDelta(&value, 4, last)
+		gob.EncoderString(&value, resp.GeoCountry)
+		last = 4
+	}
+	if len(resp.GeoRegion) > 0 {
+		gob.EncoderFieldDelta(&value, 5, last)
+		gob.EncoderString(&value, resp.GeoRegion)
+		last = 5
+	}
+	if resp.GeoLatBits != 0UL {
+		gob.EncoderFieldDelta(&value, 6, last)
+		gob.EncoderUint(&value, uint64ByteReversal(resp.GeoLatBits))
+		last = 6
+	}
+	if resp.GeoLonBits != 0UL {
+		gob.EncoderFieldDelta(&value, 7, last)
+		gob.EncoderUint(&value, uint64ByteReversal(resp.GeoLonBits))
+		last = 7
+	}
+	if resp.ErrCode != 0UL {
+		gob.EncoderFieldDelta(&value, 8, last)
+		gob.EncoderUint(&value, resp.ErrCode)
+		last = 8
+	}
+	if len(resp.NoiseMsg) > 0 {
+		gob.EncoderFieldDelta(&value, 9, last)
+		gob.EncoderBytes(&value, resp.NoiseMsg)
+		last = 9
+	}
+	if resp.Timestamp != 0L {
+		gob.EncoderFieldDelta(&value, 10, last)
+		gob.EncoderInt(&value, resp.Timestamp)
+	}
+	gob.EncoderUint(&value, 0UL)
+	gob.EncoderMessage(&e, value.Bytes)
+	object = e.Bytes
+}
+
+// uint64ByteReversal reverses the bytes of value. gob sends a float64 as
+// the byte reversal of its bits.
+func uint64ByteReversal(value ui64) (out ui64) {
+	for i := 0; i < 8; i++ {
+		out = out<<8UL | value&255UL
+		value = value >> 8UL
+	}
+}
+
+// SignedObjectStreamResponse decodes the StreamResponse of obj
+// (ObtainStreamResponse). It does not check the signature.
+func SignedObjectStreamResponse(obj []ui8) (resp StreamResponse, decoded bool) {
+	if !SignedObjectValid(obj) {
+		return
+	}
+	gob.DecoderStart(SignedObjectBody(obj))
+	var typeId i32
+	var started bool
+	typeId, started = gob.DecoderValuesStart()
+	if !started {
+		return
+	}
+	var fieldNumber i32
+	var name str
+	var fieldTypeId i32
+	var more bool = true
+	for more && !gob.DecoderFailed() {
+		fieldNumber, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, fieldNumber)
+		if more {
+			if string.EqualityByByteValue(name, "ReqHash") {
+				resp.ReqHash = gob.DecoderByteValueRead(fieldTypeId)
+			} else if string.EqualityByByteValue(name, "Accepted") {
+				resp.Accepted = gob.DecoderBoolRead()
+			} else if string.EqualityByByteValue(name, "IP") {
+				resp.IP = gob.DecoderBytesRead()
+			} else if string.EqualityByByteValue(name, "GeoCountry") {
+				resp.GeoCountry = gob.DecoderStringRead()
+			} else if string.EqualityByByteValue(name, "GeoRegion") {
+				resp.GeoRegion = gob.DecoderStringRead()
+			} else if string.EqualityByByteValue(name, "GeoLat") {
+				resp.GeoLatBits = uint64ByteReversal(gob.DecoderUintRead())
+			} else if string.EqualityByByteValue(name, "GeoLon") {
+				resp.GeoLonBits = uint64ByteReversal(gob.DecoderUintRead())
+			} else if string.EqualityByByteValue(name, "ErrCode") {
+				resp.ErrCode = gob.DecoderUintRead()
+			} else if string.EqualityByByteValue(name, "NoiseMsg") {
+				resp.NoiseMsg = gob.DecoderBytesRead()
+			} else if string.EqualityByByteValue(name, "Timestamp") {
+				resp.Timestamp = gob.DecoderIntRead()
+			} else {
+				gob.DecoderValueSkip(fieldTypeId)
+			}
+		}
+	}
+	resp.Raw = obj
+	decoded = gob.DecoderMessageFinished()
+}
+
+// StreamResponseOriginVerify checks that resp answers req and, when
+// signatureCheck is set, that the destination signed it
+// (StreamResponse.verifyOrigin).
+func StreamResponseOriginVerify(resp StreamResponse, req StreamRequest, signatureCheck bool) (verified bool) {
+	if !bytesEqual(resp.ReqHash, SignedObjectHash(req.Raw)) {
+		return
+	}
+	verified = !signatureCheck || SignedObjectVerify(resp.Raw, req.DstAddr.PK)
+}
+
+// StreamResponseVerify checks resp as a dialer does (Stream.readResponse):
+// a refusal may be signed by the session's server, an acceptance only by
+// the destination. accepted is false for a verified refusal, whose code is
+// resp.ErrCode.
+func StreamResponseVerify(resp StreamResponse, req StreamRequest, serverPK []ui8) (verified bool, accepted bool) {
+	if !resp.Accepted && SignedObjectVerify(resp.Raw, serverPK) {
+		verified = StreamResponseOriginVerify(resp, req, false)
+		return
+	}
+	verified = StreamResponseOriginVerify(resp, req, true)
+	accepted = verified && resp.Accepted
+}

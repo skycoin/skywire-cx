@@ -1,0 +1,141 @@
+// Package dmsg is the dmsg session protocol in CX. This file holds the
+// signed objects of pkg/dmsg/dmsg/types.go: a stream request, which a client
+// sends to open a stream, and the stream response that answers it. A signed
+// object is the 65 byte secp256k1 signature of the SHA-256 of a gob encoded
+// object, followed by that object.
+package dmsg
+
+import "gob"
+import "sys/cipher"
+import "sys/string"
+
+// SignatureLength is the length of cipher.Sig.
+var SignatureLength i32 = 65
+
+// Addr is a dmsg address, a public key and a port.
+type Addr struct {
+	PK   []ui8
+	Port i32
+}
+
+// StreamRequest asks the destination to accept a stream. Raw is the signed
+// object it was signed into or decoded from.
+type StreamRequest struct {
+	Timestamp            i64
+	SrcAddr              Addr
+	DstAddr              Addr
+	IPinfo               bool
+	GeoInfo              bool
+	NoiseMsg             []ui8
+	AcceptsServerRefusal bool
+	Raw                  []ui8
+}
+
+// StreamResponse answers a StreamRequest. GeoLatBits and GeoLonBits are the
+// float64 bits of GeoLat and GeoLon, as CX cannot convert float bits.
+type StreamResponse struct {
+	ReqHash    []ui8
+	Accepted   bool
+	IP         []ui8
+	GeoCountry str
+	GeoRegion  str
+	GeoLatBits ui64
+	GeoLonBits ui64
+	ErrCode    ui64
+	NoiseMsg   []ui8
+	Timestamp  i64
+	Raw        []ui8
+}
+
+func bytesZero(value []ui8) (zero bool) {
+	zero = true
+	for i := 0; i < len(value); i++ {
+		if value[i] != 0UB {
+			zero = false
+		}
+	}
+}
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+func bytesRange(source []ui8, start i32, length i32) (out []ui8) {
+	for i := 0; i < length; i++ {
+		out = append(out, source[start+i])
+	}
+}
+
+func bytesConcatenation(first []ui8, second []ui8) (out []ui8) {
+	for i := 0; i < len(first); i++ {
+		out = append(out, first[i])
+	}
+	for i := 0; i < len(second); i++ {
+		out = append(out, second[i])
+	}
+}
+
+// SignedObjectValid reports whether obj is longer than a signature.
+func SignedObjectValid(obj []ui8) (valid bool) { global SignatureLength
+	valid = len(obj) > SignatureLength
+}
+
+// SignedObjectHash is the SHA-256 of the whole signed object, which a
+// response carries as ReqHash.
+func SignedObjectHash(obj []ui8) (hash []ui8) {
+	hash = cipher.Sha256OfBytes(obj)
+}
+
+// SignedObjectSignature and SignedObjectBody split a signed object.
+func SignedObjectSignature(obj []ui8) (signature []ui8) { global SignatureLength
+	signature = bytesRange(obj, 0, SignatureLength)
+}
+
+func SignedObjectBody(obj []ui8) (body []ui8) { global SignatureLength
+	body = bytesRange(obj, SignatureLength, len(obj)-SignatureLength)
+}
+
+// SignedObjectMake signs body with sk, as SignBytes does: the signature of
+// the SHA-256 of body, then body.
+func SignedObjectMake(body []ui8, sk []ui8) (obj []ui8, signed bool) {
+	var signature []ui8
+	signature, signed = cipher.SignatureSign(cipher.Sha256OfBytes(body), sk)
+	if signed {
+		obj = bytesConcatenation(signature, body)
+	}
+}
+
+// SignedObjectVerify reports whether pk signed obj
+// (cipher.VerifyPubKeySignedPayload).
+func SignedObjectVerify(obj []ui8, pk []ui8) (verified bool) {
+	if !SignedObjectValid(obj) {
+		return
+	}
+	verified = cipher.SignatureVerify(cipher.Sha256OfBytes(SignedObjectBody(obj)), SignedObjectSignature(obj), pk)
+}
+
+// StreamRequestSign encodes and signs req with sk, and keeps the signed
+// object in req.Raw (MakeSignedStreamRequest).
+func StreamRequestSign(req *StreamRequest, sk []ui8) (obj []ui8, signed bool) {
+	obj, signed = SignedObjectMake(StreamRequestEncode(*req), sk)
+	if signed {
+		req.Raw = obj
+	}
+}
+
+// StreamResponseSign encodes and signs resp with sk (MakeSignedStreamResponse).
+func StreamResponseSign(resp *StreamResponse, sk []ui8) (obj []ui8, signed bool) {
+	obj, signed = SignedObjectMake(StreamResponseEncode(*resp), sk)
+	if signed {
+		resp.Raw = obj
+	}
+}
+
