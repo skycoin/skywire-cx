@@ -2,15 +2,29 @@
 # The discovery interop test: skywire's Go dmsg discovery serves on
 # localhost with an in-memory store, and the CX client looks entries up
 # over HTTP. Both print each result as one line, and the lines must match.
+# Where unprivileged user namespaces work, the run happens in a network
+# namespace of its own, with only a loopback.
 set -eu
 cx=${CX:-cx}
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../.." && pwd)
+if [ -z "${DISCOVERY_ORACLE:-}" ]; then
+	work=$(mktemp -d)
+	trap 'rm -rf "$work"' EXIT
+	(cd "$root/dmsg-cx/dmsg/oracle" && GOWORK=off go build -o "$work/oracle" .)
+	export DISCOVERY_ORACLE="$work/oracle" CX="$cx"
+	if command -v ip >/dev/null && unshare -rn true 2>/dev/null; then
+		echo "running in a network namespace"
+		unshare -rn sh -c 'ip link set lo up && exec "$0"' "$0"
+	else
+		"$0"
+	fi
+	exit
+fi
 work=$(mktemp -d)
 trap 'exec 3>&-; kill $(jobs -p) 2>/dev/null || true; rm -rf "$work"' EXIT
-(cd "$root/dmsg-cx/dmsg/oracle" && GOWORK=off go build -o "$work/oracle" .)
 mkfifo "$work/stdin"
-"$work/oracle" discovery <"$work/stdin" >"$work/go.log" 2>&1 &
+"$DISCOVERY_ORACLE" discovery <"$work/stdin" >"$work/go.log" 2>&1 &
 exec 3>"$work/stdin"
 for _ in $(seq 100); do
 	grep -q '^expect available' "$work/go.log" && break

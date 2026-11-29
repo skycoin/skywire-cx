@@ -12,12 +12,17 @@ in `oracle/go.mod`.
 - `objects.cx`, `request.cx` and `response.cx` are the CX package `dmsg`:
   the `StreamRequest` and `StreamResponse` types, their gob encoding and
   decoding, signing and the checks a dialer makes.
+- `session.cx` and `stream.cx` are the client session in the same package:
+  the XK handshake with a dmsg server, yamux over the connection, and the
+  streams a client dials through the server.
 - `../gob/gob-encoder.cx` and `../gob/gob-decoder.cx` are the CX package
   `gob`, the part of Go's `encoding/gob` the objects use.
 - `oracle/` is a Go program that runs skywire's own `pkg/dmsg/dmsg`. It
   prints the vectors and verifies the objects CX signs.
 - `tests/dmsg-vectors.txt` and `tests/dmsg-vectors.cx` are the vectors.
 - `tests/test-dmsg-objects.cx` is the vector test.
+- `tests/session.sh` and `tests/session-dial.cx` are the session interop
+  test.
 
 ## What dmsg sends
 
@@ -35,3 +40,17 @@ in `oracle/go.mod`.
 Skycoin signs with a random nonce. `oracle vectors -keep FILE` keeps each
 signature of the committed vectors that is still valid for the same body
 and key, so the vectors only change when the encoding does.
+
+## The client session
+
+| Step | dmsg | Go source |
+| --- | --- | --- |
+| Find the peer | look up the peer's entry, take a delegated server, look up the server's entry for its address | `client_dial.go` `DialStream` |
+| Session | dial the server over TCP and run the XK handshake as the initiator with the server's key. Then yamux runs over the same connection, unencrypted, with the client opening odd streams | `client_sessions.go` `dialSession`, `session_common.go` `initClient` |
+| Stream request | open a yamux stream and send the signed `StreamRequest` as one transport frame of the session noise. It carries the source port, 49152 and up, and KK message 1 | `stream.go` `writeRequest` |
+| Response | the server relays the request to the peer's session and the peer's signed `StreamResponse` back. It is opened with the session's nonce window and checked against the request. An acceptance carries KK message 2 | `stream.go` `readResponse`, `server_session.go` `bridge` |
+| Data | the stream then carries KK transport frames end to end, which the server copies without reading | `stream.go` `prepareFields` |
+
+The session and streams are byte machines: the program runs the net loop,
+feeds what arrives to `dmsg.SessionInputFeed` and writes what
+`dmsg.SessionOutputTake` returns. One session is held at a time.

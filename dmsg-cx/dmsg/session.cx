@@ -1,0 +1,132 @@
+// The client session of pkg/dmsg/dmsg: the XK noise handshake with a dmsg
+// server over a byte connection, then yamux over the same connection. The
+// session is a byte machine: the caller feeds what arrived on the
+// connection to SessionInputFeed and sends what SessionOutputTake returns.
+// One session is held at a time, in globals.
+package dmsg
+
+import "noise"
+import "yamux"
+
+var sessionHandshake noise.HandshakeState
+var sessionWindow noise.NonceWindow
+var sessionLocalSK []ui8
+var sessionLocalPK []ui8
+var sessionServerPK []ui8
+var sessionInput []ui8
+var sessionOutput []ui8
+var sessionEstablished bool
+var sessionFailed bool
+
+// SessionClientStart starts a session of the client with secret key
+// localSK to the server serverPK, and queues handshake message 1
+// (SessionCommon.initClient).
+func SessionClientStart(localSK []ui8, serverPK []ui8) { global sessionHandshake, sessionWindow, sessionLocalSK, sessionLocalPK, sessionServerPK, sessionInput, sessionOutput, sessionEstablished, sessionFailed
+	sessionHandshake = noise.HandshakeInitiatorNew(localSK, serverPK)
+	sessionWindow = noise.NonceWindowNew()
+	sessionLocalSK = localSK
+	sessionLocalPK = sessionHandshake.LocalStaticPK
+	sessionServerPK = serverPK
+	sessionInput = []ui8{}
+	sessionOutput = []ui8{}
+	sessionEstablished = false
+	sessionFailed = false
+	streamsReset()
+	sessionHandshakeWrite()
+}
+
+func sessionHandshakeWrite() { global sessionHandshake, sessionOutput, sessionFailed
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWrite(&sessionHandshake)
+	if !written {
+		sessionFailed = true
+		return
+	}
+	var frame []ui8 = noise.RawFrameWrap(message)
+	for i := 0; i < len(frame); i++ {
+		sessionOutput = append(sessionOutput, frame[i])
+	}
+}
+
+// SessionInputFeed takes the bytes that arrived from the server.
+func SessionInputFeed(bytes []ui8) { global sessionHandshake, sessionInput, sessionEstablished, sessionFailed
+	if sessionFailed {
+		return
+	}
+	if sessionEstablished {
+		yamux.SessionInputFeed(bytes)
+		streamsService()
+		return
+	}
+	for i := 0; i < len(bytes); i++ {
+		sessionInput = append(sessionInput, bytes[i])
+	}
+	var body []ui8
+	var consumed i32
+	body, consumed = noise.RawFrameNext(sessionInput)
+	if consumed == 0 {
+		return
+	}
+	if consumed < 0 || !noise.HandshakeMessageRead(&sessionHandshake, body) {
+		sessionFailed = true
+		return
+	}
+	// Message 2 read, message 3 written: the handshake is done and the
+	// server starts yamux.
+	sessionHandshakeWrite()
+	if sessionFailed || !noise.HandshakeFinished(&sessionHandshake) {
+		sessionFailed = true
+		return
+	}
+	sessionEstablished = true
+	yamux.SessionStart()
+	var rest []ui8
+	for i := consumed; i < len(sessionInput); i++ {
+		rest = append(rest, sessionInput[i])
+	}
+	sessionInput = []ui8{}
+	if len(rest) > 0 {
+		yamux.SessionInputFeed(rest)
+		streamsService()
+	}
+}
+
+// SessionOutputTake returns the bytes to send to the server.
+func SessionOutputTake() (bytes []ui8) { global sessionOutput, sessionEstablished
+	bytes = sessionOutput
+	sessionOutput = []ui8{}
+	if sessionEstablished {
+		var muxed []ui8 = yamux.SessionOutputTake()
+		for i := 0; i < len(muxed); i++ {
+			bytes = append(bytes, muxed[i])
+		}
+	}
+}
+
+// SessionEstablished reports whether the handshake finished, and
+// SessionFailed whether the session broke.
+func SessionEstablished() (established bool) { global sessionEstablished
+	established = sessionEstablished
+}
+
+func SessionFailed() (failed bool) { global sessionFailed
+	failed = sessionFailed || yamux.SessionFailed()
+}
+
+// SessionLocalPK returns the client's public key.
+func SessionLocalPK() (pk []ui8) { global sessionLocalPK
+	pk = sessionLocalPK
+}
+
+// sessionObjectSeal returns obj as writeObject sends it: one transport
+// frame of the session noise.
+func sessionObjectSeal(obj []ui8) (frame []ui8, sealed bool) { global sessionHandshake
+	frame, sealed = noise.TransportSeal(&sessionHandshake, obj)
+}
+
+// sessionObjectOpen opens a frame body of a signed object, which may
+// arrive out of order across streams (readObject).
+func sessionObjectOpen(body []ui8) (obj []ui8, opened bool) { global sessionHandshake, sessionWindow
+	obj, opened = noise.TransportOpenNonceWindow(&sessionHandshake, &sessionWindow, body)
+}

@@ -1,0 +1,281 @@
+// A CX dmsg client dials a peer through a dmsg server and talks to it. Run
+// by session.sh against a local network of skywire's Go code:
+//
+//	cx --enable=cipher,net <dmsg-cx packages> session-dial.cx ++DISCOVERY-HOST ++DISCOVERY-PORT ++CX-SK ++PEER-PK ++PEER-PORT
+//
+// It looks the peer up in discovery, looks up the peer's first delegated
+// server, dials it, runs the session handshake, opens a stream to the
+// peer's port, sends three payloads and checks that each comes back.
+package main
+
+import "disc"
+import "dmsg"
+import "http"
+import "sys/net"
+import "sys/os"
+import "sys/string"
+
+var socketBuffer [16384]ui8
+var argumentBuffer [256]ui8
+
+var connectionHandle i32
+var connectionPending []ui8
+var echoIndex i32
+var echoReceived []ui8
+var echoStream i32 = -1
+var runDone bool
+var runFailed bool
+
+func argumentText(index i32) (text str) { global argumentBuffer
+	var length i32 = os.ArgRead(index, argumentBuffer)
+	var out []ui8
+	for i := 0; i < length; i++ {
+		out = append(out, argumentBuffer[i])
+	}
+	text = string.StringOfBytes(out)
+}
+
+func bytesOfHex(text str) (out []ui8) {
+	var digits []ui8 = string.BytesOfString(text)
+	for i := 0; i+1 < len(digits); i = i + 2 {
+		out = append(out, hexValue(digits[i])*16UB+hexValue(digits[i+1]))
+	}
+}
+
+func hexValue(digit ui8) (value ui8) {
+	if digit >= 97UB {
+		value = digit - 87UB
+	} else {
+		value = digit - 48UB
+	}
+}
+
+func bytesEqual(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}
+
+// httpGet fetches path from host:port before the session socket opens.
+func httpGet(host str, port i32, path str) (status i32, body []ui8, fetched bool) { global socketBuffer
+	var request []ui8 = http.RequestGet(host, path)
+	var handle i32 = net.TCPDial(host, port)
+	var received []ui8
+	var closed bool
+	var complete bool
+	var failed bool
+	var start i64 = net.Clock()
+	for !complete && !failed && net.Clock()-start < 20000L {
+		var count i32 = net.Update(1000)
+		for i := 0; i < count; i++ {
+			var ready i32
+			var trigger i32
+			var message i32
+			var detail i32
+			ready, trigger, message, detail = net.ReadyNext()
+			if ready == handle && trigger == net.TriggerConnected {
+				for j := 0; j < len(request); j++ {
+					socketBuffer[j] = request[j]
+				}
+				var queued i32 = net.Write(handle, socketBuffer, len(request))
+			}
+			if ready == handle && trigger == net.TriggerData {
+				var length i32 = net.Read(handle, message, socketBuffer, 0)
+				for j := 0; j < length; j++ {
+					received = append(received, socketBuffer[j])
+				}
+			}
+			if ready == handle && trigger == net.TriggerClosed {
+				closed = true
+			}
+			if ready == handle && (trigger == net.TriggerError || trigger == net.TriggerTimeout) {
+				failed = true
+			}
+		}
+		status, body, complete, failed = http.ResponseParse(received, closed)
+	}
+	var dropped bool = net.Close(handle)
+	fetched = complete && !failed
+}
+
+// entryLookup returns the discovery entry of pk.
+func entryLookup(host str, port i32, pk []ui8) (entry disc.Entry, found bool) {
+	var status i32
+	var body []ui8
+	var fetched bool
+	status, body, fetched = httpGet(host, port, disc.EntryPath(pk))
+	if fetched && status == 200 {
+		entry, found = disc.EntryParse(body)
+	}
+}
+
+func echoPayload(index i32) (payload []ui8) {
+	if index == 0 {
+		payload = string.BytesOfString("hello from a CX dmsg client")
+	}
+	if index == 1 {
+		for i := 0; i < 5000; i++ {
+			payload = append(payload, i32.ui8(i%251))
+		}
+	}
+	if index == 2 {
+		payload = string.BytesOfString("bye")
+	}
+}
+
+// connectionFlush hands the socket the session's output that fits.
+func connectionFlush() { global connectionHandle, connectionPending, socketBuffer
+	var output []ui8 = dmsg.SessionOutputTake()
+	for i := 0; i < len(output); i++ {
+		connectionPending = append(connectionPending, output[i])
+	}
+	if len(connectionPending) == 0 {
+		return
+	}
+	var length i32 = len(connectionPending)
+	if length > 16384 {
+		length = 16384
+	}
+	for i := 0; i < length; i++ {
+		socketBuffer[i] = connectionPending[i]
+	}
+	var queued i32 = net.Write(connectionHandle, socketBuffer, length)
+	var rest []ui8
+	for i := queued; i < len(connectionPending); i++ {
+		rest = append(rest, connectionPending[i])
+	}
+	connectionPending = rest
+}
+
+// echoAdvance drives the stream: dial once the session is up, then send
+// each payload after the echo of the one before.
+func echoAdvance(peerPK []ui8, peerPort i32) { global echoStream, echoIndex, echoReceived, runDone, runFailed, dmsg.StreamStateAccepted, dmsg.StreamStateRequested
+	if !dmsg.SessionEstablished() || runDone || runFailed {
+		return
+	}
+	if echoStream < 0 {
+		printf("session handshake ok with the server\n")
+		echoStream = dmsg.StreamDial(peerPK, peerPort)
+		return
+	}
+	var state i32 = dmsg.StreamState(echoStream)
+	if state == dmsg.StreamStateRequested {
+		return
+	}
+	if state != dmsg.StreamStateAccepted {
+		printf("stream not accepted: state %d code %d\n", state, dmsg.StreamErrCode(echoStream))
+		runFailed = true
+		return
+	}
+	var arrived []ui8 = dmsg.StreamRead(echoStream)
+	for i := 0; i < len(arrived); i++ {
+		echoReceived = append(echoReceived, arrived[i])
+	}
+	if echoIndex < 0 {
+		return
+	}
+	var want []ui8 = echoPayload(echoIndex)
+	if len(echoReceived) < len(want) {
+		return
+	}
+	if !bytesEqual(echoReceived, want) {
+		printf("echo %d differs\n", echoIndex+1)
+		runFailed = true
+		return
+	}
+	printf("echo %d ok %d bytes\n", echoIndex+1, len(want))
+	echoReceived = []ui8{}
+	echoIndex = echoIndex + 1
+	if echoIndex == 3 {
+		dmsg.StreamClose(echoStream)
+		runDone = true
+		return
+	}
+	var written bool = dmsg.StreamWrite(echoStream, echoPayload(echoIndex))
+}
+
+func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed, socketBuffer, dmsg.StreamStateAccepted
+	var discoveryHost str = argumentText(0)
+	var discoveryPort i32 = string.ParseDecimalI32(argumentText(1))
+	var localSK []ui8 = bytesOfHex(argumentText(2))
+	var peerPK []ui8
+	var decoded bool
+	peerPK, decoded = disc.PubKeyOfHex(string.BytesOfString(argumentText(3)))
+	var peerPort i32 = string.ParseDecimalI32(argumentText(4))
+
+	var peer disc.Entry
+	var found bool
+	peer, found = entryLookup(discoveryHost, discoveryPort, peerPK)
+	if !found || disc.EntryDelegatedServerCount(peer) == 0 {
+		printf("the peer has no entry with a server\n")
+		test(found, true, "the peer was found")
+		return
+	}
+	var serverPK []ui8 = disc.EntryDelegatedServer(peer, 0)
+	var server disc.Entry
+	server, found = entryLookup(discoveryHost, discoveryPort, serverPK)
+	if !found || !server.ServerPresent {
+		printf("the server has no entry\n")
+		test(found, true, "the server was found")
+		return
+	}
+	var colon i32 = string.ByteIndexOfLastSubstring(server.ServerAddress, ":")
+	var serverHost str = string.SubstringByByteRange(server.ServerAddress, 0, colon)
+	var serverPort i32 = string.ParseDecimalI32(string.SubstringByByteRange(server.ServerAddress, colon+1, string.ByteLength(server.ServerAddress)))
+	printf("peer %s is on server %s at %s\n", disc.HexOfBytes(peerPK), disc.HexOfBytes(serverPK), server.ServerAddress)
+
+	dmsg.SessionClientStart(localSK, serverPK)
+	connectionHandle = net.TCPDial(serverHost, serverPort)
+	// The first payload goes out as soon as the stream is accepted.
+	echoIndex = -1
+	var start i64 = net.Clock()
+	for !runDone && !runFailed && net.Clock()-start < 30000L {
+		var count i32 = net.Update(500)
+		for i := 0; i < count; i++ {
+			var handle i32
+			var trigger i32
+			var message i32
+			var detail i32
+			handle, trigger, message, detail = net.ReadyNext()
+			if handle == connectionHandle && trigger == net.TriggerData {
+				var length i32 = net.Read(handle, message, socketBuffer, 0)
+				var arrived []ui8
+				for j := 0; j < length; j++ {
+					arrived = append(arrived, socketBuffer[j])
+				}
+				dmsg.SessionInputFeed(arrived)
+			}
+			if handle == connectionHandle && (trigger == net.TriggerClosed || trigger == net.TriggerError) {
+				printf("server connection ended: trigger %d detail %d\n", trigger, detail)
+				runFailed = true
+			}
+		}
+		if dmsg.SessionFailed() {
+			printf("session failed\n")
+			runFailed = true
+		}
+		if echoStream >= 0 && echoIndex < 0 && dmsg.StreamState(echoStream) == dmsg.StreamStateAccepted {
+			printf("stream accepted by %s\n", disc.HexOfBytes(peerPK))
+			echoIndex = 0
+			var written bool = dmsg.StreamWrite(echoStream, echoPayload(0))
+		}
+		echoAdvance(peerPK, peerPort)
+		connectionFlush()
+	}
+	if runDone {
+		var settle i32 = net.Update(200)
+		connectionFlush()
+		settle = net.Update(200)
+	}
+	var closed bool = net.Close(connectionHandle)
+	if !runDone && !runFailed {
+		printf("timed out\n")
+	}
+	test(runDone && !runFailed, true, "the CX dmsg client talked to the Go peer through the Go server")
+}

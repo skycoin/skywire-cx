@@ -3,6 +3,7 @@
 //
 //	oracle vectors -cx FILE  prints the signed object vectors, and writes them as CX
 //	oracle discovery        serves dmsg discovery on localhost and prints what the CX test must read
+//	oracle session          runs a local dmsg network with a Go client that echoes port 80
 //	oracle verify            reads "name pk-hex object-hex" lines and checks each signature
 package main
 
@@ -315,6 +316,8 @@ func main() {
 		err = vectorsRun(os.Stdout, *cxPath)
 	case "discovery":
 		err = discoveryRun(*listen)
+	case "session":
+		err = sessionRun(*listen)
 	case "verify":
 		err = verifyRun(os.Stdin)
 	default:
@@ -394,13 +397,10 @@ func discoveryEntryLine(prefix string, e *disc.Entry) string {
 func discoveryRun(listen string) error {
 	log := logging.MustGetLogger("dmsg-discovery")
 	logging.SetLevel(logging.WarnLevel)
-	ln, err := net.Listen("tcp", listen)
+	address, err := discoveryServe(listen)
 	if err != nil {
 		return err
 	}
-	api := discoveryapi.New(log, store.NewMock(), metrics.NewEmpty(), true, false, false, "", "", 0)
-	go http.Serve(ln, api) //nolint:errcheck,gosec
-	address := "http://" + ln.Addr().String()
 	client := disc.NewHTTP(address, &http.Client{Timeout: 10 * time.Second}, log)
 	ctx := context.Background()
 
@@ -425,7 +425,7 @@ func discoveryRun(listen string) error {
 		return err
 	}
 
-	fmt.Printf("listening %d\n", ln.Addr().(*net.TCPAddr).Port)
+	fmt.Printf("listening %s\n", strings.TrimPrefix(address, "http://127.0.0.1:"))
 	fmt.Printf("keys %s %s %s %s\n", clientPK.Hex(), serverAPK.Hex(), serverBPK.Hex(), unknownPK.Hex())
 	for _, pk := range []cipher.PubKey{clientPK, serverAPK, serverBPK} {
 		entry, err := client.Entry(ctx, pk)
@@ -595,4 +595,84 @@ func yamuxVectorsRun(p vectorPrinter) error {
 	p.bytes("yamux_client_bytes", clientConn.bytes())
 	p.bytes("yamux_server_bytes", serverConn.bytes())
 	return nil
+}
+
+// discoveryServe serves skywire's dmsg discovery API with an in-memory
+// store on listen and returns its URL.
+func discoveryServe(listen string) (string, error) {
+	log := logging.MustGetLogger("dmsg-discovery")
+	ln, err := net.Listen("tcp", listen)
+	if err != nil {
+		return "", err
+	}
+	api := discoveryapi.New(log, store.NewMock(), metrics.NewEmpty(), true, false, false, "", "", 0)
+	go http.Serve(ln, api) //nolint:errcheck,gosec
+	return "http://" + ln.Addr().String(), nil
+}
+
+// sessionRun runs a local dmsg network of skywire's Go code: a discovery,
+// a dmsg server, and a dmsg client that echoes every stream on port 80. It
+// prints the discovery port, the keys the CX client needs, and a line per
+// echoed stream, and runs until stdin closes.
+func sessionRun(listen string) error {
+	logging.SetLevel(logging.WarnLevel)
+	address, err := discoveryServe(listen)
+	if err != nil {
+		return err
+	}
+	log := logging.MustGetLogger("oracle")
+	discClient := func() disc.APIClient {
+		return disc.NewHTTP(address, &http.Client{Timeout: 10 * time.Second}, log)
+	}
+	ctx := context.Background()
+
+	serverPK, serverSK := keyPairOfLabel("skywire-cx dmsg-cx session server")
+	server := dmsg.NewServer(serverPK, serverSK, discClient(), &dmsg.ServerConfig{MaxSessions: 16, UpdateInterval: dmsg.DefaultUpdateInterval}, nil)
+	serverListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	go server.Serve(serverListener, serverListener.Addr().String()) //nolint:errcheck
+	<-server.Ready()
+
+	echoPK, echoSK := keyPairOfLabel("skywire-cx dmsg-cx session echo")
+	echo := dmsg.NewClient(echoPK, echoSK, discClient(), dmsg.DefaultConfig())
+	go echo.Serve(ctx)
+	<-echo.Ready()
+	listener, err := echo.Listen(80)
+	if err != nil {
+		return err
+	}
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer conn.Close() //nolint:errcheck
+				n, err := io.Copy(conn, conn)
+				fmt.Printf("go echo stream from %s echoed %d bytes, %v\n", conn.RemoteAddr(), n, err)
+			}()
+		}
+	}()
+
+	// The CX client finds the echo client through its delegated servers.
+	for deadline := time.Now().Add(30 * time.Second); ; {
+		entry, err := discClient().Entry(ctx, echoPK)
+		if err == nil && entry.Client != nil && len(entry.Client.DelegatedServers) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			return errors.New("the echo client did not register its server")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	_, cxSK := keyPairOfLabel("skywire-cx dmsg-cx session cx client")
+	fmt.Printf("discovery %s\n", strings.TrimPrefix(address, "http://127.0.0.1:"))
+	fmt.Printf("server %s\n", serverPK.Hex())
+	fmt.Printf("echo %s\n", echoPK.Hex())
+	fmt.Printf("cx-sk %s\n", hex.EncodeToString(cxSK[:]))
+	_, err = io.Copy(io.Discard, os.Stdin)
+	return err
 }
