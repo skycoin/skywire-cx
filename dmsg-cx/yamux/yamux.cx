@@ -1,0 +1,382 @@
+// Package yamux is the client side of the yamux stream multiplexer
+// (https://github.com/hashicorp/yamux/blob/master/spec.md) that a dmsg
+// session runs over its TCP connection after the noise handshake, as
+// github.com/0magnet/yamux with dmsg.YamuxConfig. It is a byte machine: the
+// caller feeds what arrived with SessionInputFeed, and sends what
+// SessionOutputTake returns. It holds one session at a time, in globals, as
+// a CX struct costs the compiler a type signature at every field use.
+package yamux
+
+// The frame types and flags of the yamux specification.
+var TypeData i32 = 0
+var TypeWindowUpdate i32 = 1
+var TypePing i32 = 2
+var TypeGoAway i32 = 3
+var FlagSYN i32 = 1
+var FlagACK i32 = 2
+var FlagFIN i32 = 4
+var FlagRST i32 = 8
+
+// HeaderSize is the size of a frame header: version, type, flags, stream id
+// and length.
+var HeaderSize i32 = 12
+
+// StreamWindowSize is the receive window of a stream, initialStreamWindow
+// and dmsg.YamuxConfig MaxStreamWindowSize, 256 KiB. A side may send that
+// much before the other credits it with a window update.
+var StreamWindowSize i32 = 262144
+
+// DataFrameMax bounds the payload of one data frame CX sends.
+var DataFrameMax i32 = 16384
+
+var sessionInput []ui8
+var sessionOutput []ui8
+var sessionFailed bool
+var sessionGoAway bool
+var sessionStreamIdNext i32
+var sessionPingIdNext i32
+var sessionPingAcks []i32
+
+// The streams, one index per stream in every slice.
+var streamIds []i32
+var streamReceived [][]ui8
+var streamPending [][]ui8
+var streamSendWindows []i32
+var streamReceiveUncredited []i32
+var streamEstablished []bool
+var streamRemoteClosed []bool
+var streamReset []bool
+var streamAcceptedIds []i32
+
+// SessionStart starts a client session with no streams. Client stream ids
+// are odd and start at 1.
+func SessionStart() { global sessionInput, sessionOutput, sessionFailed, sessionGoAway, sessionStreamIdNext, sessionPingIdNext, sessionPingAcks, streamIds, streamReceived, streamPending, streamSendWindows, streamReceiveUncredited, streamEstablished, streamRemoteClosed, streamReset, streamAcceptedIds
+	sessionInput = []ui8{}
+	sessionOutput = []ui8{}
+	sessionFailed = false
+	sessionGoAway = false
+	sessionStreamIdNext = 1
+	sessionPingIdNext = 0
+	sessionPingAcks = []i32{}
+	streamIds = []i32{}
+	streamReceived = [][]ui8{}
+	streamPending = [][]ui8{}
+	streamSendWindows = []i32{}
+	streamReceiveUncredited = []i32{}
+	streamEstablished = []bool{}
+	streamRemoteClosed = []bool{}
+	streamReset = []bool{}
+	streamAcceptedIds = []i32{}
+}
+
+// SessionFailed reports a protocol error, after which the session is dead.
+func SessionFailed() (failed bool) { global sessionFailed
+	failed = sessionFailed
+}
+
+// SessionGoneAway reports whether the server sent a go away.
+func SessionGoneAway() (goneAway bool) { global sessionGoAway
+	goneAway = sessionGoAway
+}
+
+func uint32Append(out []ui8, value i32) (result []ui8) {
+	var bits ui32 = i32.ui32(value)
+	result = out
+	result = append(result, ui32.ui8(bits>>24U))
+	result = append(result, ui32.ui8(bits>>16U))
+	result = append(result, ui32.ui8(bits>>8U))
+	result = append(result, ui32.ui8(bits))
+}
+
+func uint32Of(source []ui8, start i32) (value i32) {
+	var bits ui32
+	for i := 0; i < 4; i++ {
+		bits = bits<<8U | ui8.ui32(source[start+i])
+	}
+	value = ui32.i32(bits)
+}
+
+// HeaderEncode returns a frame header (const.go header.encode).
+func HeaderEncode(frameType i32, flags i32, streamId i32, length i32) (header []ui8) {
+	header = append(header, 0UB)
+	header = append(header, i32.ui8(frameType))
+	header = append(header, i32.ui8(flags/256))
+	header = append(header, i32.ui8(flags%256))
+	header = uint32Append(header, streamId)
+	header = uint32Append(header, length)
+}
+
+func sessionSend(bytes []ui8) { global sessionOutput
+	for i := 0; i < len(bytes); i++ {
+		sessionOutput = append(sessionOutput, bytes[i])
+	}
+}
+
+// SessionOutputTake returns the bytes to send and forgets them.
+func SessionOutputTake() (bytes []ui8) { global sessionOutput
+	bytes = sessionOutput
+	sessionOutput = []ui8{}
+}
+
+// streamIndex returns the index of stream id, or -1.
+func streamIndex(id i32) (index i32) { global streamIds
+	index = -1
+	for i := 0; i < len(streamIds); i++ {
+		if streamIds[i] == id {
+			index = i
+		}
+	}
+}
+
+func streamAdd(id i32) (index i32) { global StreamWindowSize, streamIds, streamReceived, streamPending, streamSendWindows, streamReceiveUncredited, streamEstablished, streamRemoteClosed, streamReset
+	index = len(streamIds)
+	streamIds = append(streamIds, id)
+	streamReceived = append(streamReceived, []ui8{})
+	streamPending = append(streamPending, []ui8{})
+	streamSendWindows = append(streamSendWindows, StreamWindowSize)
+	streamReceiveUncredited = append(streamReceiveUncredited, 0)
+	streamEstablished = append(streamEstablished, false)
+	streamRemoteClosed = append(streamRemoteClosed, false)
+	streamReset = append(streamReset, false)
+}
+
+// StreamOpen opens a stream and returns its id. The SYN is a window update
+// of 0, as the window is already the largest (Session.OpenStream).
+func StreamOpen() (id i32) { global sessionStreamIdNext, TypeWindowUpdate, FlagSYN
+	id = sessionStreamIdNext
+	sessionStreamIdNext = sessionStreamIdNext + 2
+	var index i32 = streamAdd(id)
+	sessionSend(HeaderEncode(TypeWindowUpdate, FlagSYN, id, 0))
+}
+
+// StreamAcceptNext returns a stream the server opened, or 0 for none, and
+// acknowledges it (Session.AcceptStream).
+func StreamAcceptNext() (id i32) { global streamAcceptedIds, streamEstablished, TypeWindowUpdate, FlagACK
+	if len(streamAcceptedIds) == 0 {
+		return
+	}
+	id = streamAcceptedIds[0]
+	var rest []i32
+	for i := 1; i < len(streamAcceptedIds); i++ {
+		rest = append(rest, streamAcceptedIds[i])
+	}
+	streamAcceptedIds = rest
+	var index i32 = streamIndex(id)
+	streamEstablished[index] = true
+	sessionSend(HeaderEncode(TypeWindowUpdate, FlagACK, id, 0))
+}
+
+// StreamWrite queues bytes on stream id and sends what its window allows.
+func StreamWrite(id i32, bytes []ui8) { global streamPending
+	var index i32 = streamIndex(id)
+	if index < 0 {
+		return
+	}
+	var pending []ui8 = streamPending[index]
+	for i := 0; i < len(bytes); i++ {
+		pending = append(pending, bytes[i])
+	}
+	streamPending[index] = pending
+	streamFlush(index)
+}
+
+// StreamPendingLength returns the bytes of stream id that wait for window.
+func StreamPendingLength(id i32) (length i32) { global streamPending
+	var index i32 = streamIndex(id)
+	if index >= 0 {
+		length = len(streamPending[index])
+	}
+}
+
+// streamFlush sends the pending bytes of a stream in data frames, as far as
+// the send window goes.
+func streamFlush(index i32) { global streamPending, streamSendWindows, streamIds, DataFrameMax, TypeData
+	var pending []ui8 = streamPending[index]
+	var start i32
+	for start < len(pending) && streamSendWindows[index] > 0 {
+		var length i32 = len(pending) - start
+		if length > DataFrameMax {
+			length = DataFrameMax
+		}
+		if length > streamSendWindows[index] {
+			length = streamSendWindows[index]
+		}
+		sessionSend(HeaderEncode(TypeData, 0, streamIds[index], length))
+		var frame []ui8
+		for i := 0; i < length; i++ {
+			frame = append(frame, pending[start+i])
+		}
+		sessionSend(frame)
+		streamSendWindows[index] = streamSendWindows[index] - length
+		start = start + length
+	}
+	var rest []ui8
+	for i := start; i < len(pending); i++ {
+		rest = append(rest, pending[i])
+	}
+	streamPending[index] = rest
+}
+
+// StreamRead returns what arrived on stream id and forgets it. Once half
+// the window is read, the stream credits the server with a window update.
+func StreamRead(id i32) (bytes []ui8) { global streamReceived, streamReceiveUncredited, StreamWindowSize, TypeWindowUpdate
+	var index i32 = streamIndex(id)
+	if index < 0 {
+		return
+	}
+	bytes = streamReceived[index]
+	streamReceived[index] = []ui8{}
+	streamReceiveUncredited[index] = streamReceiveUncredited[index] + len(bytes)
+	if streamReceiveUncredited[index] >= StreamWindowSize/2 {
+		sessionSend(HeaderEncode(TypeWindowUpdate, 0, id, streamReceiveUncredited[index]))
+		streamReceiveUncredited[index] = 0
+	}
+}
+
+// StreamReceivedLength returns how many bytes of stream id wait to be read.
+func StreamReceivedLength(id i32) (length i32) { global streamReceived
+	var index i32 = streamIndex(id)
+	if index >= 0 {
+		length = len(streamReceived[index])
+	}
+}
+
+// StreamEstablished reports whether the server acknowledged stream id.
+func StreamEstablished(id i32) (established bool) { global streamEstablished
+	var index i32 = streamIndex(id)
+	if index >= 0 {
+		established = streamEstablished[index]
+	}
+}
+
+// StreamRemoteClosed reports whether the server closed or reset stream id.
+func StreamRemoteClosed(id i32) (closed bool) { global streamRemoteClosed
+	var index i32 = streamIndex(id)
+	closed = index < 0 || streamRemoteClosed[index]
+}
+
+// StreamResetReceived reports whether the server reset stream id.
+func StreamResetReceived(id i32) (reset bool) { global streamReset
+	var index i32 = streamIndex(id)
+	reset = index >= 0 && streamReset[index]
+}
+
+// StreamClose half closes stream id with a FIN (Stream.Close).
+func StreamClose(id i32) { global TypeWindowUpdate, FlagFIN
+	sessionSend(HeaderEncode(TypeWindowUpdate, FlagFIN, id, 0))
+}
+
+// SessionPing sends a ping and returns its id. Ids start at 0.
+func SessionPing() (pingId i32) { global sessionPingIdNext, TypePing, FlagSYN
+	pingId = sessionPingIdNext
+	sessionPingIdNext = sessionPingIdNext + 1
+	sessionSend(HeaderEncode(TypePing, FlagSYN, 0, pingId))
+}
+
+// SessionPingAcknowledged reports whether ping pingId was answered.
+func SessionPingAcknowledged(pingId i32) (acknowledged bool) { global sessionPingAcks
+	for i := 0; i < len(sessionPingAcks); i++ {
+		if sessionPingAcks[i] == pingId {
+			acknowledged = true
+		}
+	}
+}
+
+// streamFlagsTake applies the flags of a frame to stream index.
+func streamFlagsTake(index i32, flags i32) { global FlagACK, FlagFIN, FlagRST, streamEstablished, streamRemoteClosed, streamReset
+	if flags&FlagACK != 0 {
+		streamEstablished[index] = true
+	}
+	if flags&FlagFIN != 0 {
+		streamRemoteClosed[index] = true
+	}
+	if flags&FlagRST != 0 {
+		streamRemoteClosed[index] = true
+		streamReset[index] = true
+	}
+}
+
+// SessionInputFeed takes bytes that arrived on the connection and handles
+// every whole frame in them.
+func SessionInputFeed(bytes []ui8) { global sessionInput, sessionFailed, HeaderSize, TypeData
+	for i := 0; i < len(bytes); i++ {
+		sessionInput = append(sessionInput, bytes[i])
+	}
+	var offset i32
+	var more bool = true
+	for more && !sessionFailed {
+		more = false
+		if len(sessionInput)-offset >= HeaderSize {
+			var frameType i32 = ui8.i32(sessionInput[offset+1])
+			var length i32 = uint32Of(sessionInput, offset+8)
+			var size i32 = HeaderSize
+			if frameType == TypeData {
+				size = HeaderSize + length
+			}
+			if len(sessionInput)-offset >= size {
+				frameTake(offset)
+				offset = offset + size
+				more = true
+			}
+		}
+	}
+	var rest []ui8
+	for i := offset; i < len(sessionInput); i++ {
+		rest = append(rest, sessionInput[i])
+	}
+	sessionInput = rest
+}
+
+// frameTake handles the whole frame at offset of the input
+// (Session.recvLoop, handleStreamMessage, handlePing, handleGoAway).
+func frameTake(offset i32) { global sessionInput, sessionFailed, sessionGoAway, sessionPingAcks, streamReceived, streamReceiveUncredited, streamSendWindows, streamAcceptedIds, StreamWindowSize, HeaderSize, TypeData, TypeWindowUpdate, TypePing, TypeGoAway, FlagSYN, FlagACK
+	if sessionInput[offset] != 0UB {
+		sessionFailed = true
+		return
+	}
+	var frameType i32 = ui8.i32(sessionInput[offset+1])
+	var flags i32 = ui8.i32(sessionInput[offset+2])*256 + ui8.i32(sessionInput[offset+3])
+	var id i32 = uint32Of(sessionInput, offset+4)
+	var length i32 = uint32Of(sessionInput, offset+8)
+	if frameType == TypePing {
+		if flags&FlagSYN != 0 {
+			sessionSend(HeaderEncode(TypePing, FlagACK, 0, length))
+		} else {
+			sessionPingAcks = append(sessionPingAcks, length)
+		}
+		return
+	}
+	if frameType == TypeGoAway {
+		sessionGoAway = true
+		return
+	}
+	if frameType != TypeData && frameType != TypeWindowUpdate {
+		sessionFailed = true
+		return
+	}
+	var index i32 = streamIndex(id)
+	if index < 0 {
+		if flags&FlagSYN == 0 || id%2 != 0 {
+			// A frame of a stream that is gone, which yamux drops.
+			return
+		}
+		index = streamAdd(id)
+		streamAcceptedIds = append(streamAcceptedIds, id)
+	}
+	streamFlagsTake(index, flags)
+	if frameType == TypeWindowUpdate {
+		streamSendWindows[index] = streamSendWindows[index] + length
+		streamFlush(index)
+		return
+	}
+	var received []ui8 = streamReceived[index]
+	if streamReceiveUncredited[index]+len(received)+length > StreamWindowSize {
+		// ErrRecvWindowExceeded
+		sessionFailed = true
+		return
+	}
+	for i := 0; i < length; i++ {
+		received = append(received, sessionInput[offset+HeaderSize+i])
+	}
+	streamReceived[index] = received
+}

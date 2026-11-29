@@ -3,6 +3,7 @@ module github.com/skycoin/skywire-cx/dmsg-cx/dmsg/oracle
 go 1.27.3
 
 require (
+	github.com/0magnet/yamux v0.1.3-0.20261104192149-fa611686e2cf
 	github.com/skycoin/skycoin v0.28.9-0.20261126073145-a45e69c951d6
 	github.com/skycoin/skywire v1.3.115-0.20261129130718-b1c5199388f8
 )
@@ -11,7 +12,6 @@ require (
 	github.com/0magnet/bbolt v1.5.1-0.20261004204806-45fff0d5382d // indirect
 	github.com/0magnet/gobrpc v0.0.1-0.20261023160255-9d9e8694d21a // indirect
 	github.com/0magnet/metrics v1.44.1-0.20261104204112-415e795e7886 // indirect
-	github.com/0magnet/yamux v0.1.3-0.20261104192149-fa611686e2cf // indirect
 	github.com/DiSiqueira/GoTree v1.0.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/chen3feng/safecast v0.0.0-20220908170618-81b2ecd47937 // indirect
