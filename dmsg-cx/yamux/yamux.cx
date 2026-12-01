@@ -207,7 +207,7 @@ func streamFlush(index i32) { global streamPending, streamSendWindows, streamIds
 			frame = append(frame, pending[start+i])
 		}
 		sessionSend(frame)
-		streamSendWindows[index] = streamSendWindows[index] - length
+		streamSendWindows[index] -= length
 		start = start + length
 	}
 	var rest []ui8
@@ -365,7 +365,7 @@ func frameTake(offset i32) { global sessionInput, sessionFailed, sessionGoAway, 
 	}
 	streamFlagsTake(index, flags)
 	if frameType == TypeWindowUpdate {
-		streamSendWindows[index] = streamSendWindows[index] + length
+		streamSendWindows[index] += length
 		streamFlush(index)
 		return
 	}

@@ -101,7 +101,7 @@ func NonceWindowNew() (window NonceWindow) { global NonceWindowSize
 func nonceWindowBitSet(window *NonceWindow, nonce ui64) { global NonceWindowSize
 	var index ui64 = nonce % NonceWindowSize
 	var word i32 = ui64.i32(index / 64UL)
-	window.Bitmap[word] = window.Bitmap[word] | 1UL<<(index%64UL)
+	window.Bitmap[word] |= 1UL << (index % 64UL)
 }
 
 func nonceWindowBitClear(window *NonceWindow, nonce ui64) { global NonceWindowSize
