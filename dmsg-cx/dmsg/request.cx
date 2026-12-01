@@ -75,12 +75,12 @@ func StreamRequestEncode(req StreamRequest) (object []ui8) { global gob.TypeIdBo
 // addrDecode reads an Addr value of struct type id. Fields it does not know
 // are skipped, so a newer Go Addr still decodes.
 func addrDecode(typeId i32) (addr Addr) {
-	var fieldNumber i32
+	var field i32
 	var name str
 	var fieldTypeId i32
 	var more bool = true
 	for more && !gob.DecoderFailed() {
-		fieldNumber, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, fieldNumber)
+		field, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, field)
 		if !more {
 			return
 		}
@@ -107,12 +107,12 @@ func SignedObjectStreamRequest(obj []ui8) (req StreamRequest, decoded bool) {
 	if !started {
 		return
 	}
-	var fieldNumber i32
+	var field i32
 	var name str
 	var fieldTypeId i32
 	var more bool = true
 	for more && !gob.DecoderFailed() {
-		fieldNumber, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, fieldNumber)
+		field, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, field)
 		if more {
 			if string.EqualityByByteValue(name, "Timestamp") {
 				req.Timestamp = gob.DecoderIntRead()

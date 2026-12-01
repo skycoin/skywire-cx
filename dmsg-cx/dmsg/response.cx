@@ -44,14 +44,14 @@ func StreamResponseEncode(resp StreamResponse) (object []ui8) { global gob.TypeI
 		gob.EncoderString(&value, resp.GeoRegion)
 		last = 5
 	}
-	if resp.GeoLatBits != 0UL {
+	if resp.GeoLat != 0.0D {
 		gob.EncoderFieldDelta(&value, 6, last)
-		gob.EncoderUint(&value, uint64ByteReversal(resp.GeoLatBits))
+		gob.EncoderUint(&value, uint64ByteReversal(f64.Bits(resp.GeoLat)))
 		last = 6
 	}
-	if resp.GeoLonBits != 0UL {
+	if resp.GeoLon != 0.0D {
 		gob.EncoderFieldDelta(&value, 7, last)
-		gob.EncoderUint(&value, uint64ByteReversal(resp.GeoLonBits))
+		gob.EncoderUint(&value, uint64ByteReversal(f64.Bits(resp.GeoLon)))
 		last = 7
 	}
 	if resp.ErrCode != 0UL {
@@ -95,12 +95,12 @@ func SignedObjectStreamResponse(obj []ui8) (resp StreamResponse, decoded bool) {
 	if !started {
 		return
 	}
-	var fieldNumber i32
+	var field i32
 	var name str
 	var fieldTypeId i32
 	var more bool = true
 	for more && !gob.DecoderFailed() {
-		fieldNumber, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, fieldNumber)
+		field, name, fieldTypeId, more = gob.DecoderFieldNext(typeId, field)
 		if more {
 			if string.EqualityByByteValue(name, "ReqHash") {
 				resp.ReqHash = gob.DecoderByteValueRead(fieldTypeId)
@@ -113,9 +113,9 @@ func SignedObjectStreamResponse(obj []ui8) (resp StreamResponse, decoded bool) {
 			} else if string.EqualityByByteValue(name, "GeoRegion") {
 				resp.GeoRegion = gob.DecoderStringRead()
 			} else if string.EqualityByByteValue(name, "GeoLat") {
-				resp.GeoLatBits = uint64ByteReversal(gob.DecoderUintRead())
+				resp.GeoLat = f64.OfBits(uint64ByteReversal(gob.DecoderUintRead()))
 			} else if string.EqualityByByteValue(name, "GeoLon") {
-				resp.GeoLonBits = uint64ByteReversal(gob.DecoderUintRead())
+				resp.GeoLon = f64.OfBits(uint64ByteReversal(gob.DecoderUintRead()))
 			} else if string.EqualityByByteValue(name, "ErrCode") {
 				resp.ErrCode = gob.DecoderUintRead()
 			} else if string.EqualityByByteValue(name, "NoiseMsg") {

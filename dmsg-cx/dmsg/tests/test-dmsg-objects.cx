@@ -102,8 +102,8 @@ func main() { global vectorMismatchCount
 	respIP.IP = []ui8{0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 255UB, 255UB, 203UB, 0UB, 113UB, 7UB}
 	respIP.GeoCountry = "DE"
 	respIP.GeoRegion = "BE"
-	respIP.GeoLatBits = uint64OfBytes(dmsgvectors.ResponseIPGeoLatBits())
-	respIP.GeoLonBits = uint64OfBytes(dmsgvectors.ResponseIPGeoLonBits())
+	respIP.GeoLat = f64.OfBits(uint64OfBytes(dmsgvectors.ResponseIPGeoLatBits()))
+	respIP.GeoLon = f64.OfBits(uint64OfBytes(dmsgvectors.ResponseIPGeoLonBits()))
 	respIP.Timestamp = 1764400000999999999L
 	vectorCheck("response_ip_body", dmsg.StreamResponseEncode(respIP), dmsgvectors.ResponseIPBody())
 

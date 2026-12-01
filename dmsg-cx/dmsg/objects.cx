@@ -31,16 +31,15 @@ type StreamRequest struct {
 	Raw                  []ui8
 }
 
-// StreamResponse answers a StreamRequest. GeoLatBits and GeoLonBits are the
-// float64 bits of GeoLat and GeoLon, as CX cannot convert float bits.
+// StreamResponse answers a StreamRequest.
 type StreamResponse struct {
 	ReqHash    []ui8
 	Accepted   bool
 	IP         []ui8
 	GeoCountry str
 	GeoRegion  str
-	GeoLatBits ui64
-	GeoLonBits ui64
+	GeoLat     f64
+	GeoLon     f64
 	ErrCode    ui64
 	NoiseMsg   []ui8
 	Timestamp  i64

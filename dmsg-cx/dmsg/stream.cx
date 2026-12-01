@@ -31,10 +31,8 @@ var streamRemoteClosed []bool
 func streamsReset() { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed
 	streamYamuxIds = []i32{}
 	streamStates = []i32{}
-	var handshakesEmpty []noise.HandshakeState
-	var requestsEmpty []StreamRequest
-	streamHandshakes = handshakesEmpty
-	streamRequests = requestsEmpty
+	streamHandshakes = []noise.HandshakeState{}
+	streamRequests = []StreamRequest{}
 	streamRaw = [][]ui8{}
 	streamPlain = [][]ui8{}
 	streamErrCodes = []ui64{}
