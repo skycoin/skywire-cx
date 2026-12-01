@@ -75,7 +75,7 @@ func DecoderUintRead() (value ui64) {
 func DecoderIntRead() (value i64) {
 	var bits ui64 = DecoderUintRead()
 	if bits&1UL == 1UL {
-		value = ui64.i64(18446744073709551615UL - bits>>1UL)
+		value = ui64.i64(^(bits >> 1UL))
 		return
 	}
 	value = ui64.i64(bits >> 1UL)
@@ -127,13 +127,13 @@ func DecoderMessageFinished() (finished bool) { global decoderOffset, decoderMes
 // decoderCommonType reads wireType's CommonType, the name and the id, and
 // returns the id.
 func decoderCommonType() (id i32) {
-	var fieldNumber i32
+	var field i32
 	var delta i32 = ui64.i32(DecoderUintRead())
 	for delta != 0 && !DecoderFailed() {
-		fieldNumber = fieldNumber + delta
-		if fieldNumber == 1 {
+		field = field + delta
+		if field == 1 {
 			var name str = DecoderStringRead()
-		} else if fieldNumber == 2 {
+		} else if field == 2 {
 			id = i64.i32(DecoderIntRead())
 		} else {
 			decoderFail()
@@ -153,21 +153,21 @@ func decoderTypeDefine() { global TypeKindArray, TypeKindSlice, TypeKindStruct, 
 	var id i32
 	var element i32
 	var key i32
-	var fieldNumber i32
+	var field i32
 	var delta i32 = ui64.i32(DecoderUintRead())
 	for delta != 0 && !DecoderFailed() {
-		fieldNumber = fieldNumber + delta
-		if fieldNumber == 1 {
+		field = field + delta
+		if field == 1 {
 			id = decoderCommonType()
-		} else if (kind == TypeKindArray || kind == TypeKindSlice) && fieldNumber == 2 {
+		} else if (kind == TypeKindArray || kind == TypeKindSlice) && field == 2 {
 			element = i64.i32(DecoderIntRead())
-		} else if kind == TypeKindArray && fieldNumber == 3 {
+		} else if kind == TypeKindArray && field == 3 {
 			var length i64 = DecoderIntRead()
-		} else if kind == TypeKindMap && fieldNumber == 2 {
+		} else if kind == TypeKindMap && field == 2 {
 			key = i64.i32(DecoderIntRead())
-		} else if kind == TypeKindMap && fieldNumber == 3 {
+		} else if kind == TypeKindMap && field == 3 {
 			element = i64.i32(DecoderIntRead())
-		} else if kind == TypeKindStruct && fieldNumber == 2 {
+		} else if kind == TypeKindStruct && field == 2 {
 			decoderStructFields(id)
 		} else {
 			decoderFail()
@@ -189,13 +189,13 @@ func decoderStructFields(owner i32) { global decoderFieldOwners, decoderFieldNam
 	for i := 0; i < count && !DecoderFailed(); i++ {
 		var name str
 		var typeId i32
-		var fieldNumber i32
+		var field i32
 		var delta i32 = ui64.i32(DecoderUintRead())
 		for delta != 0 && !DecoderFailed() {
-			fieldNumber = fieldNumber + delta
-			if fieldNumber == 1 {
+			field = field + delta
+			if field == 1 {
 				name = DecoderStringRead()
-			} else if fieldNumber == 2 {
+			} else if field == 2 {
 				typeId = i64.i32(DecoderIntRead())
 			} else {
 				decoderFail()
@@ -237,17 +237,17 @@ func DecoderValuesStart() (typeId i32, started bool) {
 // DecoderFieldNext reads the next field number delta of a value of struct
 // type owner, after field last. It returns the field number, name and type
 // id, and more false at the end of the struct.
-func DecoderFieldNext(owner i32, last i32) (fieldNumber i32, name str, typeId i32, more bool) { global decoderFieldOwners, decoderFieldNames, decoderFieldTypeIds
+func DecoderFieldNext(owner i32, last i32) (field i32, name str, typeId i32, more bool) { global decoderFieldOwners, decoderFieldNames, decoderFieldTypeIds
 	var delta i32 = ui64.i32(DecoderUintRead())
 	if delta == 0 || DecoderFailed() {
 		return
 	}
-	fieldNumber = last + delta
+	field = last + delta
 	var number i32
 	for i := 0; i < len(decoderFieldOwners); i++ {
 		if decoderFieldOwners[i] == owner {
 			number = number + 1
-			if number == fieldNumber {
+			if number == field {
 				name = decoderFieldNames[i]
 				typeId = decoderFieldTypeIds[i]
 				more = true
@@ -338,12 +338,12 @@ func DecoderValueSkip(typeId i32) { global TypeIdBool, TypeIdFloat, TypeIdBytes,
 		return
 	}
 	if kind == TypeKindStruct {
-		var fieldNumber i32
+		var field i32
 		var name str
 		var fieldTypeId i32
 		var more bool = true
 		for more && !DecoderFailed() {
-			fieldNumber, name, fieldTypeId, more = DecoderFieldNext(typeId, fieldNumber)
+			field, name, fieldTypeId, more = DecoderFieldNext(typeId, field)
 			if more {
 				DecoderValueSkip(fieldTypeId)
 			}

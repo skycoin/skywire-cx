@@ -55,7 +55,7 @@ func EncoderUint(e *Encoder, value ui64) {
 func EncoderInt(e *Encoder, value i64) {
 	var bits ui64 = i64.ui64(value)
 	if value < 0L {
-		EncoderUint(e, (18446744073709551615UL-bits)<<1UL|1UL)
+		EncoderUint(e, (^bits)<<1UL|1UL)
 		return
 	}
 	EncoderUint(e, bits<<1UL)
@@ -92,8 +92,8 @@ func EncoderByteArray(e *Encoder, value []ui8) {
 
 // EncoderFieldDelta starts a struct field: the field number minus the one
 // of the last field sent. Zero ends the struct.
-func EncoderFieldDelta(e *Encoder, fieldNumber i32, last i32) {
-	EncoderUint(e, i32.ui64(fieldNumber-last))
+func EncoderFieldDelta(e *Encoder, field i32, last i32) {
+	EncoderUint(e, i32.ui64(field-last))
 }
 
 // EncoderCommonType appends wireType's CommonType: the name and the id.

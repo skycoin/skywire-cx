@@ -145,18 +145,13 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
 
 ### Gaps that remain
 
-The skycoin-cx gaps below were met while porting. None blocks milestone 1,
+The skycoin-cx gaps below remain from the port. None blocks milestone 1,
 as each has a workaround in this repository, but each costs code or speed.
 They are listed with the exact need, so they can be closed in skycoin-cx.
 
 | Gap | Need | Why | Workaround here |
 | --- | --- | --- | --- |
 | Struct type signatures per file | `CXTypeSignature_StructMng` grows inside one file of the second compile pass, or a struct field use stops allocating a signature. Today a file that uses struct-typed arguments more than about 256 times asserts with `CXTypeSignature_StructAlloc on a full manager, Cap 256`, because the managers grow only between files (`t9-cx-compiler-parsing/cxparsing.go`) | Protocol state is naturally a struct. The noise package and the dmsg session hit the limit | The gob decoder, json, yamux and the session keep their state in globals, and noise and dmsg are split in several files |
-| Float bit cast | Two opcodes, `f64.Bits(value f64) (bits ui64)` and `f64.OfBits(bits ui64) (value f64)`, the same as Go `math.Float64bits` and `math.Float64frombits` | gob sends a float64 as the byte reversal of its bits, which `StreamResponse` uses for its geo coordinates | `StreamResponse` keeps `GeoLatBits` and `GeoLonBits` as `ui64` |
-| Unary complement | the operator `^x` on every integer type, the bitwise complement of Go | gob encodes a negative integer as the complement of its value | `18446744073709551615UL - x` |
-| Conversion in an index | `a[ui64.i32(x / 64UL)]` compiles. Today `PostfixExpressionArray` panics with "type is not cx argument deprecate" | indexes computed in another integer type | the index goes in a local first |
-| Slice literal of an imported type | `[]noise.HandshakeState{}` parses. Today it is "syntax error: unexpected ., expected {" | per stream state in a slice | a declared empty slice is assigned |
-| `field` as a name | `field` can name a variable, or the guide lists it as reserved | gob's field numbers | `fieldNumber` |
 | Cipher on the vm | the cipher opcodes take slices, so they run on the old loop and in a core, not on the vm or in a native executable | speed of every frame | none, the packages run on the old loop |
 | Constants | `const` declarations | frame limits, type ids, flags | globals |
 
