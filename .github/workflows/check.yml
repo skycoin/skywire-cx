@@ -17,8 +17,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     env:
-      # The skycoin-cx commit cx is built from, at or after skycoin-cx#643.
-      SKYCOIN_CX_REF: 5f7710d398ca6d4ec44981f7f2ff3893ee9e5897
+      # The skycoin-cx commit cx is built from, at or after skycoin-cx#686.
+      SKYCOIN_CX_REF: d98a21c0aac9a86b9fabb5e98329a85e11b1ba5d
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
