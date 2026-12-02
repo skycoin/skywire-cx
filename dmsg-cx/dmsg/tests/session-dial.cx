@@ -155,7 +155,7 @@ func connectionFlush() { global connectionHandle, connectionPending, socketBuffe
 
 // echoAdvance drives the stream: dial once the session is up, then send
 // each payload after the echo of the one before.
-func echoAdvance(peerPK []ui8, peerPort i32) { global echoStream, echoIndex, echoReceived, runDone, runFailed, dmsg.StreamStateAccepted, dmsg.StreamStateRequested
+func echoAdvance(peerPK []ui8, peerPort i32) { global echoStream, echoIndex, echoReceived, runDone, runFailed
 	if !dmsg.SessionEstablished() || runDone || runFailed {
 		return
 	}
@@ -200,7 +200,7 @@ func echoAdvance(peerPK []ui8, peerPort i32) { global echoStream, echoIndex, ech
 	var written bool = dmsg.StreamWrite(echoStream, echoPayload(echoIndex))
 }
 
-func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed, socketBuffer, dmsg.StreamStateAccepted
+func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed, socketBuffer
 	var discoveryHost str = argumentText(0)
 	var discoveryPort i32 = string.ParseDecimalI32(argumentText(1))
 	var localSK []ui8 = bytesOfHex(argumentText(2))

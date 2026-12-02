@@ -9,8 +9,8 @@ import "sys/string"
 
 // EntryPathPrefix and AvailableServersPath are the endpoints of
 // pkg/dmsg/disc/client.go Entry and AvailableServers.
-var EntryPathPrefix str = "/dmsg-discovery/entry/"
-var AvailableServersPath str = "/dmsg-discovery/available_servers"
+const EntryPathPrefix str = "/dmsg-discovery/entry/"
+const AvailableServersPath str = "/dmsg-discovery/available_servers"
 
 // Entry is the part of disc.Entry a client uses. DelegatedServers holds the
 // 33 byte public keys of the client's servers one after the other.
@@ -28,7 +28,7 @@ type Entry struct {
 }
 
 // PubKeyLength is the length of cipher.PubKey.
-var PubKeyLength i32 = 33
+const PubKeyLength i32 = 33
 
 func hexDigitValue(c ui8) (value i32) {
 	value = -1
@@ -42,7 +42,7 @@ func hexDigitValue(c ui8) (value i32) {
 }
 
 // PubKeyOfHex decodes a public key from its 66 hex digits.
-func PubKeyOfHex(text []ui8) (pk []ui8, decoded bool) { global PubKeyLength
+func PubKeyOfHex(text []ui8) (pk []ui8, decoded bool) {
 	if len(text) != PubKeyLength*2 {
 		return
 	}
@@ -71,7 +71,7 @@ func HexOfBytes(bytes []ui8) (text str) {
 }
 
 // EntryPath is the path of the entry of pk.
-func EntryPath(pk []ui8) (path str) { global EntryPathPrefix
+func EntryPath(pk []ui8) (path str) {
 	path = string.Concatenation(EntryPathPrefix, HexOfBytes(pk))
 }
 
@@ -85,7 +85,7 @@ func entryIntMember(object i32, key str) (value i64, decoded bool) {
 }
 
 // EntryOfValue reads the entry of JSON value index of the parsed document.
-func EntryOfValue(index i32) (entry Entry, decoded bool) { global json.KindObject
+func EntryOfValue(index i32) (entry Entry, decoded bool) {
 	if json.ValueKind(index) != json.KindObject {
 		return
 	}
@@ -135,7 +135,7 @@ func EntryParse(body []ui8) (entry Entry, decoded bool) {
 
 // EntryListParse parses the body of an available servers lookup, an array
 // of entries, and returns their count. EntryListAt then reads each one.
-func EntryListParse(body []ui8) (count i32, parsed bool) { global json.KindArray
+func EntryListParse(body []ui8) (count i32, parsed bool) {
 	if !json.DocumentParse(body) || json.ValueKind(0) != json.KindArray {
 		return
 	}
@@ -160,11 +160,11 @@ func ErrorMessageParse(body []ui8) (message str, parsed bool) {
 
 // EntryDelegatedServerCount and EntryDelegatedServer read the client's
 // delegated servers.
-func EntryDelegatedServerCount(entry Entry) (count i32) { global PubKeyLength
+func EntryDelegatedServerCount(entry Entry) (count i32) {
 	count = len(entry.DelegatedServers) / PubKeyLength
 }
 
-func EntryDelegatedServer(entry Entry, position i32) (pk []ui8) { global PubKeyLength
+func EntryDelegatedServer(entry Entry, position i32) (pk []ui8) {
 	for i := 0; i < PubKeyLength; i++ {
 		pk = append(pk, entry.DelegatedServers[position*PubKeyLength+i])
 	}

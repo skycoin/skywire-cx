@@ -8,13 +8,13 @@ package json
 import "sys/string"
 
 // The kinds of a value.
-var KindObject i32 = 1
-var KindArray i32 = 2
-var KindString i32 = 3
-var KindNumber i32 = 4
-var KindTrue i32 = 5
-var KindFalse i32 = 6
-var KindNull i32 = 7
+const KindObject i32 = 1
+const KindArray i32 = 2
+const KindString i32 = 3
+const KindNumber i32 = 4
+const KindTrue i32 = 5
+const KindFalse i32 = 6
+const KindNull i32 = 7
 
 var documentText []ui8
 var documentOffset i32
@@ -87,7 +87,7 @@ func documentLiteralTake(word str) { global documentText, documentOffset, docume
 }
 
 // documentValueParse parses one value. depth bounds the nesting.
-func documentValueParse(depth i32) { global documentText, documentOffset, documentFailed, valueEnds, valueNexts, KindObject, KindArray, KindString, KindNumber, KindTrue, KindFalse, KindNull
+func documentValueParse(depth i32) { global documentText, documentOffset, documentFailed, valueEnds, valueNexts
 	if documentFailed {
 		return
 	}
@@ -204,7 +204,7 @@ func ValueNext(index i32) (next i32) { global valueNexts
 }
 
 // ObjectMember returns the value of key in object index, or -1.
-func ObjectMember(index i32, key str) (member i32) { global valueNexts, KindObject
+func ObjectMember(index i32, key str) (member i32) { global valueNexts
 	member = -1
 	if ValueKind(index) != KindObject {
 		return
@@ -220,7 +220,7 @@ func ObjectMember(index i32, key str) (member i32) { global valueNexts, KindObje
 }
 
 // ArrayLength returns the number of elements of array index.
-func ArrayLength(index i32) (length i32) { global valueNexts, KindArray
+func ArrayLength(index i32) (length i32) { global valueNexts
 	if ValueKind(index) != KindArray {
 		return
 	}
@@ -232,7 +232,7 @@ func ArrayLength(index i32) (length i32) { global valueNexts, KindArray
 }
 
 // ArrayElement returns element position of array index, or -1.
-func ArrayElement(index i32, position i32) (element i32) { global valueNexts, KindArray
+func ArrayElement(index i32, position i32) (element i32) { global valueNexts
 	element = -1
 	if ValueKind(index) != KindArray {
 		return
@@ -262,7 +262,7 @@ func hexDigitValue(c ui8) (value i32) {
 
 // ValueBytes returns the bytes of a string value, its escapes decoded. A
 // \u escape becomes UTF-8. It returns nothing for another kind.
-func ValueBytes(index i32) (out []ui8) { global documentText, valueStarts, valueEnds, KindString
+func ValueBytes(index i32) (out []ui8) { global documentText, valueStarts, valueEnds
 	if ValueKind(index) != KindString {
 		return
 	}
@@ -314,7 +314,7 @@ func ValueString(index i32) (text str) {
 
 // ValueInt returns an integer number value. converted is false for another
 // kind, a fraction, an exponent or a value out of range.
-func ValueInt(index i32) (value i64, converted bool) { global documentText, valueStarts, valueEnds, KindNumber
+func ValueInt(index i32) (value i64, converted bool) { global documentText, valueStarts, valueEnds
 	if ValueKind(index) != KindNumber {
 		return
 	}
@@ -345,6 +345,6 @@ func ValueInt(index i32) (value i64, converted bool) { global documentText, valu
 }
 
 // ValueTrue reports whether value index is true.
-func ValueTrue(index i32) (truth bool) { global KindTrue
+func ValueTrue(index i32) (truth bool) {
 	truth = ValueKind(index) == KindTrue
 }

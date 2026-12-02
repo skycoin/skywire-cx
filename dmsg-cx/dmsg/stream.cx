@@ -10,14 +10,14 @@ import "sys/time"
 import "yamux"
 
 // The states of a stream.
-var StreamStateRequested i32 = 1
-var StreamStateAccepted i32 = 2
-var StreamStateRefused i32 = 3
-var StreamStateFailed i32 = 4
+const StreamStateRequested i32 = 1
+const StreamStateAccepted i32 = 2
+const StreamStateRefused i32 = 3
+const StreamStateFailed i32 = 4
 
 // StreamPortFirst is the first local port the streams take, the first
 // ephemeral port of dmsg's porter.
-var StreamPortFirst i32 = 49152
+const StreamPortFirst i32 = 49152
 
 var streamYamuxIds []i32
 var streamStates []i32
@@ -42,7 +42,7 @@ func streamsReset() { global streamYamuxIds, streamStates, streamHandshakes, str
 // StreamDial opens a stream to dstPK:dstPort through the session's server
 // and returns its index. The stream is requested until the response
 // arrives (Client.DialStream, Stream.writeRequest).
-func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed, sessionLocalSK, sessionLocalPK, StreamStateRequested, StreamStateFailed, StreamPortFirst
+func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed, sessionLocalSK, sessionLocalPK
 	stream = len(streamYamuxIds)
 	var handshake noise.HandshakeState = noise.HandshakeKKInitiatorNew(sessionLocalSK, dstPK)
 	var message []ui8
@@ -97,7 +97,7 @@ func StreamRemoteClosed(stream i32) (closed bool) { global streamRemoteClosed, s
 }
 
 // StreamWrite sends bytes on an accepted stream, in KK frames.
-func StreamWrite(stream i32, bytes []ui8) (written bool) { global streamStates, streamHandshakes, streamYamuxIds, StreamStateAccepted
+func StreamWrite(stream i32, bytes []ui8) (written bool) { global streamStates, streamHandshakes, streamYamuxIds
 	if streamStates[stream] != StreamStateAccepted {
 		return
 	}
@@ -123,7 +123,7 @@ func StreamClose(stream i32) { global streamYamuxIds
 
 // streamsService moves what yamux received into the streams: the response
 // of a requested stream, then the KK frames of an accepted one.
-func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRemoteClosed, StreamStateRequested, StreamStateAccepted
+func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRemoteClosed
 	for stream := 0; stream < len(streamYamuxIds); stream++ {
 		var id i32 = streamYamuxIds[stream]
 		var raw []ui8 = streamRaw[stream]
@@ -148,7 +148,7 @@ func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRe
 }
 
 // streamRawFrameTake takes the next whole frame of the stream's raw bytes.
-func streamRawFrameTake(stream i32) (body []ui8, taken bool) { global streamRaw, streamStates, StreamStateFailed
+func streamRawFrameTake(stream i32) (body []ui8, taken bool) { global streamRaw, streamStates
 	var raw []ui8 = streamRaw[stream]
 	var consumed i32
 	body, consumed = noise.RawFrameNext(raw)
@@ -169,7 +169,7 @@ func streamRawFrameTake(stream i32) (body []ui8, taken bool) { global streamRaw,
 
 // streamResponseTake reads the response of a requested stream and checks
 // it as Stream.readResponse does.
-func streamResponseTake(stream i32) (taken bool) { global streamStates, streamRequests, streamHandshakes, streamErrCodes, sessionServerPK, StreamStateAccepted, StreamStateRefused, StreamStateFailed
+func streamResponseTake(stream i32) (taken bool) { global streamStates, streamRequests, streamHandshakes, streamErrCodes, sessionServerPK
 	var body []ui8
 	body, taken = streamRawFrameTake(stream)
 	if !taken {
@@ -209,7 +209,7 @@ func streamResponseTake(stream i32) (taken bool) { global streamStates, streamRe
 }
 
 // streamFrameTake opens the next KK frame of an accepted stream.
-func streamFrameTake(stream i32) (taken bool) { global streamHandshakes, streamPlain, streamStates, StreamStateFailed
+func streamFrameTake(stream i32) (taken bool) { global streamHandshakes, streamPlain, streamStates
 	var body []ui8
 	body, taken = streamRawFrameTake(stream)
 	if !taken {

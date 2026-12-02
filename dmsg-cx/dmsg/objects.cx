@@ -10,7 +10,7 @@ import "sys/cipher"
 import "sys/string"
 
 // SignatureLength is the length of cipher.Sig.
-var SignatureLength i32 = 65
+const SignatureLength i32 = 65
 
 // Addr is a dmsg address, a public key and a port.
 type Addr struct {
@@ -83,7 +83,7 @@ func bytesConcatenation(first []ui8, second []ui8) (out []ui8) {
 }
 
 // SignedObjectValid reports whether obj is longer than a signature.
-func SignedObjectValid(obj []ui8) (valid bool) { global SignatureLength
+func SignedObjectValid(obj []ui8) (valid bool) {
 	valid = len(obj) > SignatureLength
 }
 
@@ -94,11 +94,11 @@ func SignedObjectHash(obj []ui8) (hash []ui8) {
 }
 
 // SignedObjectSignature and SignedObjectBody split a signed object.
-func SignedObjectSignature(obj []ui8) (signature []ui8) { global SignatureLength
+func SignedObjectSignature(obj []ui8) (signature []ui8) {
 	signature = bytesRange(obj, 0, SignatureLength)
 }
 
-func SignedObjectBody(obj []ui8) (body []ui8) { global SignatureLength
+func SignedObjectBody(obj []ui8) (body []ui8) {
 	body = bytesRange(obj, SignatureLength, len(obj)-SignatureLength)
 }
 
