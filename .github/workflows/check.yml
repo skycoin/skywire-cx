@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version-file: dmsg-cx/noise/oracle/go.mod
+          go-version-file: .skycoin-cx/go.mod
       - name: build cx
         run: cd .skycoin-cx && go build -o "$RUNNER_TEMP/cx" ./t11-cx-command-cx
       - run: make check CX="$RUNNER_TEMP/cx"
