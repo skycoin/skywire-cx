@@ -25,11 +25,11 @@ func addrEncode(e *gob.Encoder, addr Addr) {
 // StreamRequestTypeId is the gob id of StreamRequest, and the next two are
 // those of Addr and cipher.PubKey, as a Go process numbers them when a
 // StreamRequest is the first object it encodes (see StreamResponseTypeId).
-var StreamRequestTypeId i32 = 64
+const StreamRequestTypeId i32 = 64
 
 // StreamRequestEncode returns req as encodeGob makes it: the definitions of
 // StreamRequest, Addr and cipher.PubKey, then the value.
-func StreamRequestEncode(req StreamRequest) (object []ui8) { global gob.TypeIdBool, gob.TypeIdInt, gob.TypeIdUint, gob.TypeIdBytes, StreamRequestTypeId
+func StreamRequestEncode(req StreamRequest) (object []ui8) {
 	var e gob.Encoder
 	gob.EncoderTypeStructDefine(&e, "StreamRequest", StreamRequestTypeId, []str{"Timestamp", "SrcAddr", "DstAddr", "IPinfo", "GeoInfo", "NoiseMsg", "AcceptsServerRefusal"}, []i32{gob.TypeIdInt, StreamRequestTypeId + 1, StreamRequestTypeId + 1, gob.TypeIdBool, gob.TypeIdBool, gob.TypeIdBytes, gob.TypeIdBool})
 	gob.EncoderTypeStructDefine(&e, "Addr", StreamRequestTypeId+1, []str{"PK", "Port"}, []i32{StreamRequestTypeId + 2, gob.TypeIdUint})

@@ -1,6 +1,6 @@
 .PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects vet-dmsg-oracle test-disc-vectors test-disc-interop test-yamux-vectors test-session-interop demo-public demo-public-discovery help
 
-# CX is the cx binary, built from skycoin-cx at or after skycoin-cx#643.
+# CX is the cx binary, built from skycoin-cx at or after skycoin-cx#686.
 CX ?= cx
 NOISE := dmsg-cx/noise
 NOISE_CX := $(NOISE)/noise.cx $(NOISE)/noise-kk.cx $(NOISE)/noise-transport.cx $(NOISE)/tests/noise-vectors.cx

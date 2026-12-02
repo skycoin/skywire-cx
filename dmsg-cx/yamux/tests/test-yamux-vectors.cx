@@ -49,7 +49,7 @@ func boolCheck(name str, value bool) { global vectorMismatchCount
 	vectorMismatchCount = vectorMismatchCount + 1
 }
 
-func main() { global vectorMismatchCount, yamux.TypeData, yamux.StreamWindowSize
+func main() { global vectorMismatchCount
 	yamux.SessionStart()
 	var sent []ui8
 	var stream i32 = yamux.StreamOpen()

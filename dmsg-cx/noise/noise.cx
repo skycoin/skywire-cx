@@ -10,16 +10,16 @@ import "sys/string"
 
 // HandshakeMessageCount is the number of XK messages: -> e, es; <- e, ee; -> s, se.
 // HandshakeKKMessageCount is the number of KK messages: -> e, es, ss; <- e, ee, se.
-var HandshakeMessageCount i32 = 3
-var HandshakeKKMessageCount i32 = 2
+const HandshakeMessageCount i32 = 3
+const HandshakeKKMessageCount i32 = 2
 
 // RawFrameLengthMax is the largest length prefix dmsg accepts, maxFrameSize
 // 4096 minus the 2 byte prefix (pkg/dmsg/noise/read_writer.go).
-var RawFrameLengthMax i32 = 4094
+const RawFrameLengthMax i32 = 4094
 
 // TransportPayloadMax is the largest plaintext of one transport frame,
 // maxFrameSize 4096 minus the prefix, the 8 byte nonce and the 16 byte tag.
-var TransportPayloadMax i32 = 4070
+const TransportPayloadMax i32 = 4070
 
 // HandshakeState is one side of a handshake and, once it finishes, of the
 // transport. Every slice in it is owned by the state and never appended to.
@@ -246,7 +246,7 @@ func HandshakeMlkemRandomSet(hs *HandshakeState, random []ui8) {
 }
 
 // HandshakeFinished reports whether all three messages went through.
-func HandshakeFinished(hs *HandshakeState) (finished bool) { global HandshakeMessageCount, HandshakeKKMessageCount
+func HandshakeFinished(hs *HandshakeState) (finished bool) {
 	var count i32 = HandshakeMessageCount
 	if hs.PatternKK {
 		count = HandshakeKKMessageCount

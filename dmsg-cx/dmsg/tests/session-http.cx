@@ -57,7 +57,7 @@ func connectionFlush() { global connectionHandle, connectionPending, socketBuffe
 
 // bodyPrint prints what the body holds: entries for a discovery path, else
 // the start of the text.
-func bodyPrint(path str, body []ui8) { global disc.AvailableServersPath, disc.EntryPathPrefix
+func bodyPrint(path str, body []ui8) {
 	var count i32
 	var parsed bool
 	var entry disc.Entry
@@ -82,7 +82,7 @@ func bodyPrint(path str, body []ui8) { global disc.AvailableServersPath, disc.En
 	printf("%s\n", string.StringOfBytes(shown))
 }
 
-func main() { global connectionHandle, socketBuffer, dmsg.StreamStateRequested, dmsg.StreamStateAccepted
+func main() { global connectionHandle, socketBuffer
 	var decoded bool
 	var serverPK []ui8
 	serverPK, decoded = disc.PubKeyOfHex(string.BytesOfString(argumentText(0)))

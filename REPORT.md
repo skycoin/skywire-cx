@@ -153,7 +153,6 @@ They are listed with the exact need, so they can be closed in skycoin-cx.
 | --- | --- | --- | --- |
 | Struct type signatures per file | `CXTypeSignature_StructMng` grows inside one file of the second compile pass, or a struct field use stops allocating a signature. Today a file that uses struct-typed arguments more than about 256 times asserts with `CXTypeSignature_StructAlloc on a full manager, Cap 256`, because the managers grow only between files (`t9-cx-compiler-parsing/cxparsing.go`) | Protocol state is naturally a struct. The noise package and the dmsg session hit the limit | The gob decoder, json, yamux and the session keep their state in globals, and noise and dmsg are split in several files |
 | Cipher on the vm | the cipher opcodes take slices, so they run on the old loop and in a core, not on the vm or in a native executable | speed of every frame | none, the packages run on the old loop |
-| Constants | `const` declarations | frame limits, type ids, flags | globals |
 
 The port itself still lacks these parts of a dmsg client:
 

@@ -103,7 +103,7 @@ func entryLine(prefix str, entry disc.Entry) {
 	printf("%s %s version=%s sequence=%d timestamp=%d protocol=%s client=%s server=%s sessions=%d\n", prefix, disc.HexOfBytes(entry.Static), entry.Version, entry.Sequence, entry.Timestamp, valueOrDash(entry.Protocol), delegated, server, entry.AvailableSessions)
 }
 
-func main() { global disc.AvailableServersPath
+func main() {
 	var host str = argumentText(0)
 	var port i32 = string.ParseDecimalI32(argumentText(1))
 	var failures i32

@@ -10,11 +10,11 @@ import "sys/string"
 // that of cipher.SHA256. gob numbers types per process in the order it
 // first meets them, so the ids differ between Go processes and readers do
 // not depend on them. 67 is what a process gives after a StreamRequest.
-var StreamResponseTypeId i32 = 67
+const StreamResponseTypeId i32 = 67
 
 // StreamResponseEncode returns resp as encodeGob makes it: the definitions
 // of StreamResponse and cipher.SHA256, then the value.
-func StreamResponseEncode(resp StreamResponse) (object []ui8) { global gob.TypeIdBool, gob.TypeIdInt, gob.TypeIdUint, gob.TypeIdFloat, gob.TypeIdBytes, gob.TypeIdString, StreamResponseTypeId
+func StreamResponseEncode(resp StreamResponse) (object []ui8) {
 	var e gob.Encoder
 	gob.EncoderTypeStructDefine(&e, "StreamResponse", StreamResponseTypeId, []str{"ReqHash", "Accepted", "IP", "GeoCountry", "GeoRegion", "GeoLat", "GeoLon", "ErrCode", "NoiseMsg", "Timestamp"}, []i32{StreamResponseTypeId + 1, gob.TypeIdBool, gob.TypeIdBytes, gob.TypeIdString, gob.TypeIdString, gob.TypeIdFloat, gob.TypeIdFloat, gob.TypeIdUint, gob.TypeIdBytes, gob.TypeIdInt})
 	gob.EncoderTypeArrayDefine(&e, "SHA256", StreamResponseTypeId+1, gob.TypeIdUint, 32)
