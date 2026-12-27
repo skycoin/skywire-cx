@@ -128,7 +128,24 @@ func streamIndex(id i32) (index i32) { global streamIds
 	}
 }
 
+// streamAdd returns the index of the new stream id, a released one where
+// there is one.
 func streamAdd(id i32) (index i32) { global streamIds, streamReceived, streamPending, streamSendWindows, streamReceiveUncredited, streamEstablished, streamRemoteClosed, streamReset
+	index = -1
+	for i := 0; i < len(streamIds); i++ {
+		if index < 0 && streamIds[i] == 0 {
+			index = i
+		}
+	}
+	if index >= 0 {
+		streamIds[index] = id
+		streamSendWindows[index] = StreamWindowSize
+		streamReceiveUncredited[index] = 0
+		streamEstablished[index] = false
+		streamRemoteClosed[index] = false
+		streamReset[index] = false
+		return
+	}
 	index = len(streamIds)
 	streamIds = append(streamIds, id)
 	streamReceived = append(streamReceived, []ui8{})
@@ -266,6 +283,18 @@ func StreamClose(id i32) {
 	sessionSend(HeaderEncode(TypeWindowUpdate, FlagFIN, id, 0))
 }
 
+// StreamRelease forgets stream id and frees its index. Frames that still
+// arrive for it are dropped, and what waited for window is not sent.
+func StreamRelease(id i32) { global streamIds, streamReceived, streamPending
+	var index i32 = streamIndex(id)
+	if index < 0 {
+		return
+	}
+	streamIds[index] = 0
+	streamReceived[index] = []ui8{}
+	streamPending[index] = []ui8{}
+}
+
 // SessionPing sends a ping and returns its id. Ids start at 0.
 func SessionPing() (pingId i32) { global sessionPingIdNext
 	pingId = sessionPingIdNext
@@ -356,7 +385,7 @@ func frameTake(offset i32) { global sessionInput, sessionFailed, sessionGoAway, 
 	}
 	var index i32 = streamIndex(id)
 	if index < 0 {
-		if flags&FlagSYN == 0 || id%2 != 0 {
+		if flags&FlagSYN == 0 || id%2 != 0 || id == 0 {
 			// A frame of a stream that is gone, which yamux drops.
 			return
 		}

@@ -51,7 +51,7 @@ test-session-interop: ## A CX dmsg client finds a Go client in discovery and tal
 	CX=$(CX) $(DMSG)/tests/session.sh
 
 # DMSG_ALL_CX is every package a dmsg client program needs, in compile order.
-DMSG_ALL_CX := $(NOISE)/noise.cx $(NOISE)/noise-kk.cx $(NOISE)/noise-transport.cx dmsg-cx/gob/gob-encoder.cx dmsg-cx/gob/gob-decoder.cx dmsg-cx/yamux/yamux.cx $(DISC_CX) dmsg-cx/disc/disc.cx $(DMSG)/objects.cx $(DMSG)/request.cx $(DMSG)/response.cx $(DMSG)/session.cx $(DMSG)/stream.cx
+DMSG_ALL_CX := $(NOISE)/noise.cx $(NOISE)/noise-kk.cx $(NOISE)/noise-transport.cx dmsg-cx/gob/gob-encoder.cx dmsg-cx/gob/gob-decoder.cx dmsg-cx/yamux/yamux.cx $(DISC_CX) dmsg-cx/disc/disc.cx $(DMSG)/objects.cx $(DMSG)/request.cx $(DMSG)/response.cx $(DMSG)/session.cx $(DMSG)/stream.cx $(DMSG)/stream-accept.cx
 PUBLIC_SERVER_PK ?= 0255117bf8d4687dacd5f7ac4c241f008060f1972911552a5b67b76f0e7922f5c7
 PUBLIC_SERVER_HOST ?= 172.105.179.5
 PUBLIC_SERVER_PORT ?= 30085
