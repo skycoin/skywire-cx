@@ -61,7 +61,7 @@ demo-public: ## Milestone 1: a CX client talks to a Go client through a public d
 	CX=$(CX) SERVER_ARGS="-server-pk $(PUBLIC_SERVER_PK) -server-address $(PUBLIC_SERVER_HOST):$(PUBLIC_SERVER_PORT)" $(DMSG)/tests/session.sh public
 
 demo-public-discovery: ## A CX client lists the servers of the public dmsg discovery over dmsg, read only (needs the internet)
-	$(CX) --enable=cipher,net $(DMSG_ALL_CX) $(DMSG)/tests/session-http.cx ++$(PUBLIC_SERVER_PK) ++$(PUBLIC_SERVER_HOST) ++$(PUBLIC_SERVER_PORT) ++$(PUBLIC_DISCOVERY_PK) ++80 ++/dmsg-discovery/available_servers
+	$(CX) --enable=cipher,net,clock $(DMSG_ALL_CX) $(DMSG)/tests/session-http.cx ++$(PUBLIC_SERVER_PK) ++$(PUBLIC_SERVER_HOST) ++$(PUBLIC_SERVER_PORT) ++$(PUBLIC_DISCOVERY_PK) ++80 ++/dmsg-discovery/available_servers
 
 help: ## Show the targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/'

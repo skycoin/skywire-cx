@@ -2,7 +2,7 @@
 // reaches its services by dmsg address, such as the dmsg discovery at
 // dmsg://022e607e0914d6e7ccda7587f95790c09e126bbd506cc476a1eda852325aadd1aa:80.
 //
-//	cx --enable=cipher,net <dmsg-cx packages> session-http.cx ++SERVER-PK ++SERVER-HOST ++SERVER-PORT ++DST-PK ++DST-PORT ++PATH
+//	cx --enable=cipher,net,clock <dmsg-cx packages> session-http.cx ++SERVER-PK ++SERVER-HOST ++SERVER-PORT ++DST-PK ++DST-PORT ++PATH
 //
 // It dials the server with a new random key, opens a stream to DST-PK at
 // DST-PORT through it, and prints the status and body of the response. For
