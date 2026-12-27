@@ -102,7 +102,7 @@ func oracleRun(mode string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("server %s\nhost %s\nport %s\n", server.Static.Hex(), host, port)
+	fmt.Printf("server %s\nhost %s\nport %s\nwebsocket %s\n", server.Static.Hex(), host, port, server.Server.AddressWS)
 	fmt.Printf("go echo is on the servers %s\n", strings.Join(echoClient.ConnectedServersPK(), " "))
 	fmt.Printf("discovery %s\n", dmsg.ExtractPKFromDmsgAddr(discoveryAddress))
 	fmt.Printf("caller %s\necho %s\nready\n", callerPK.Hex(), echoPK.Hex())
@@ -190,6 +190,12 @@ func networkLocalStart(ctx context.Context) (*disc.Entry, string, error) {
 		return nil, "", err
 	}
 	go server.Serve(serverListener, serverListener.Addr().String()) //nolint:errcheck
+	webSocketListener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, "", err
+	}
+	webSocketAddress := "ws://" + webSocketListener.Addr().String() + "/dmsg"
+	go server.ServeWS(webSocketListener, webSocketAddress) //nolint:errcheck
 	<-server.Ready()
 
 	discoveryPK, discoverySK := cipher.GenerateKeyPair()
@@ -202,7 +208,9 @@ func networkLocalStart(ctx context.Context) (*disc.Entry, string, error) {
 	}
 	go http.Serve(discoveryListener, api) //nolint:errcheck,gosec
 	address := serverListener.Addr().String()
-	return disc.NewServerEntry(serverPK, 1, strings.TrimSpace(address), 16), "dmsg://" + discoveryPK.Hex() + ":80", nil
+	entry := disc.NewServerEntry(serverPK, 1, address, 16)
+	entry.Server.AddressWS = webSocketAddress
+	return entry, "dmsg://" + discoveryPK.Hex() + ":80", nil
 }
 
 // serverApart returns a server the peer is not on, so the messages also cross
