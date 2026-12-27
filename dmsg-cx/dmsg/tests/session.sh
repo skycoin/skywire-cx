@@ -42,7 +42,7 @@ echo_pk=$(sed -n 's/^echo //p' "$work/go.log")
 cx_sk=$(sed -n 's/^cx-sk //p' "$work/go.log")
 [ -n "$cx_sk" ] || { cat "$work/go.log"; exit 1; }
 d=$root/dmsg-cx
-"$cx" --enable=cipher,net \
+"$cx" --enable=cipher,net,clock \
 	"$d/noise/noise.cx" "$d/noise/noise-kk.cx" "$d/noise/noise-transport.cx" \
 	"$d/gob/gob-encoder.cx" "$d/gob/gob-decoder.cx" "$d/yamux/yamux.cx" \
 	"$d/json/json.cx" "$d/http/http.cx" "$d/disc/disc.cx" \

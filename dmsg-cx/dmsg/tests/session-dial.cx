@@ -1,7 +1,7 @@
 // A CX dmsg client dials a peer through a dmsg server and talks to it. Run
 // by session.sh against a local network of skywire's Go code:
 //
-//	cx --enable=cipher,net <dmsg-cx packages> session-dial.cx ++DISCOVERY-HOST ++DISCOVERY-PORT ++CX-SK ++PEER-PK ++PEER-PORT
+//	cx --enable=cipher,net,clock <dmsg-cx packages> session-dial.cx ++DISCOVERY-HOST ++DISCOVERY-PORT ++CX-SK ++PEER-PK ++PEER-PORT
 //
 // It looks the peer up in discovery, looks up the peer's first delegated
 // server, dials it, runs the session handshake, opens a stream to the
