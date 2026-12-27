@@ -1,0 +1,14 @@
+package skychatmessage
+
+import "sys/string"
+
+// JsonMemberBytesAppendFof returns jsonBytes with one string member of an
+// object added. memberPrefixText is the comma, the quoted key and the colon.
+func JsonMemberBytesAppendFof(jsonBytes []ui8, memberPrefixText str, memberValueText str) (appendedBytes []ui8) {
+	var prefixBytes []ui8 = string.BytesOfString(memberPrefixText)
+	appendedBytes = jsonBytes
+	for byteIndex := 0; byteIndex < len(prefixBytes); byteIndex++ {
+		appendedBytes = append(appendedBytes, prefixBytes[byteIndex])
+	}
+	appendedBytes = JsonStringBytesAppendFof(appendedBytes, memberValueText)
+}

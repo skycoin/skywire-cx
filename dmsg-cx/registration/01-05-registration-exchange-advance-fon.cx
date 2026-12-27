@@ -1,0 +1,29 @@
+package dmsgregistration
+
+import "dmsg"
+import "http"
+
+// RegistrationExchangeAdvanceFon sends the request once the stream is
+// accepted and reads the answer. The stream is released at the end.
+func RegistrationExchangeAdvanceFon(state *RegistrationState, tickTimeMilliseconds i64) (bodyBytes []ui8, exchangeFinished bool, exchangeFailed bool) {
+	var streamStateCode i32 = dmsg.StreamState(state.registrationStream)
+	if streamStateCode == dmsg.StreamStateAccepted {
+		if len(state.registrationRequestBytes) > 0 {
+			var requestWritten bool = dmsg.StreamWrite(state.registrationStream, state.registrationRequestBytes)
+			state.registrationRequestBytes = []ui8{}
+		}
+		var arrivedBytes []ui8 = dmsg.StreamRead(state.registrationStream)
+		for byteIndex := 0; byteIndex < len(arrivedBytes); byteIndex++ {
+			state.registrationResponseBytes = append(state.registrationResponseBytes, arrivedBytes[byteIndex])
+		}
+		state.registrationResponseStatus, bodyBytes, exchangeFinished, exchangeFailed = http.ResponseParse(state.registrationResponseBytes, dmsg.StreamRemoteClosed(state.registrationStream))
+	} else if streamStateCode != dmsg.StreamStateRequested {
+		exchangeFailed = true
+	}
+	if !exchangeFinished && tickTimeMilliseconds > state.registrationDeadlineMilliseconds {
+		exchangeFailed = true
+	}
+	if exchangeFinished || exchangeFailed {
+		dmsg.StreamRelease(state.registrationStream)
+	}
+}

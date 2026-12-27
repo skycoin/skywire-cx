@@ -1,0 +1,28 @@
+package skychatdirect
+
+import "dmsg"
+
+// ConnectionOpenFon adds a dmsg stream as a connection. When all places are
+// taken, it closes the connection that was silent for the longest time.
+func ConnectionOpenFon(state *SkychatDirectState, dmsgStream i32, tickTimeMilliseconds i64) {
+	var connectionIndex i32 = -1
+	var silentIndex i32
+	for index := 0; index < ConnectionCountMax; index++ {
+		if !state.connectionDefs[index].connectionOpen {
+			connectionIndex = index
+		}
+		if state.connectionDefs[index].connectionActivityTimeMilliseconds < state.connectionDefs[silentIndex].connectionActivityTimeMilliseconds {
+			silentIndex = index
+		}
+	}
+	if connectionIndex < 0 {
+		connectionIndex = silentIndex
+		ConnectionCloseFon(state, connectionIndex)
+	}
+	state.connectionDefs[connectionIndex].connectionOpen = true
+	state.connectionDefs[connectionIndex].connectionPeerPublicKey = dmsg.StreamRemotePK(dmsgStream)
+	state.connectionDefs[connectionIndex].connectionStream = dmsgStream
+	state.connectionDefs[connectionIndex].connectionArrivedBytes = []ui8{}
+	state.connectionDefs[connectionIndex].connectionActivityTimeMilliseconds = tickTimeMilliseconds
+	state.connectionDefs[connectionIndex].connectionDialDeadlineMilliseconds = tickTimeMilliseconds + ConnectionDialMillisecondsMax
+}

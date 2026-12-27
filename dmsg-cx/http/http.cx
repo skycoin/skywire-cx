@@ -25,6 +25,19 @@ func RequestGet(host str, path str) (request []ui8) {
 	request = bytesAppendString(request, "\r\nUser-Agent: skywire-cx\r\nAccept: application/json\r\nConnection: close\r\n\r\n")
 }
 
+// RequestPost returns a POST request that sends the JSON text body to path
+// on host, and asks for the close as RequestGet does.
+func RequestPost(host str, path str, body []ui8) (request []ui8) {
+	request = bytesAppendString(request, "POST ")
+	request = bytesAppendString(request, path)
+	request = bytesAppendString(request, " HTTP/1.1\r\nHost: ")
+	request = bytesAppendString(request, host)
+	request = bytesAppendString(request, sprintf("\r\nUser-Agent: skywire-cx\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", len(body)))
+	for i := 0; i < len(body); i++ {
+		request = append(request, body[i])
+	}
+}
+
 func byteLower(c ui8) (lower ui8) {
 	lower = c
 	if c >= 65UB && c <= 90UB {

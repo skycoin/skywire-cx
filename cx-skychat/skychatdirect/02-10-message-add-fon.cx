@@ -1,0 +1,8 @@
+package skychatdirect
+
+// MessageAddFon stores a message as the newest one.
+func MessageAddFon(state *SkychatDirectState, message MessageDef) (messageNumber i32) {
+	messageNumber = state.messageCount
+	state.messageDefs[messageNumber % MessageCountMax] = message
+	state.messageCount = state.messageCount + 1
+}

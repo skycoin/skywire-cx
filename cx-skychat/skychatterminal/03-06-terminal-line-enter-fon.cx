@@ -1,0 +1,42 @@
+package main
+
+import "disc"
+import "skychatdirect"
+import "sys/string"
+
+// TerminalLineEnterFon runs the typed line: /to PUBLIC-KEY picks the peer,
+// /quit ends the program, any other line is a message to the peer.
+func TerminalLineEnterFon(state *SkychatTerminalState, tickTimeUnixNanoseconds i64) {
+	var lineText str = string.TrimSurroundingWhitespace(string.StringOfBytes(state.terminalState.terminalLineBytes))
+	state.terminalState.terminalLineBytes = []ui8{}
+	if string.EqualityByByteValue(lineText, "/quit") {
+		state.terminalState.terminalEnded = true
+		return
+	}
+	if string.ByteIndexOfFirstSubstring(lineText, "/to ") == 0 {
+		var publicKey []ui8
+		var publicKeyDecoded bool
+		publicKey, publicKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(string.TrimSurroundingWhitespace(string.SubstringByByteRange(lineText, 4, string.ByteLength(lineText)))))
+		if !publicKeyDecoded {
+			TerminalLinePrintFon(&state.terminalState, "a public key has 66 hexadecimal digits")
+			return
+		}
+		state.terminalState.terminalPeerPublicKey = publicKey
+		TerminalLinePrintFon(&state.terminalState, sprintf("messages go to %s", disc.HexOfBytes(publicKey)))
+		return
+	}
+	if string.ByteLength(lineText) == 0 {
+		TerminalLinePrintFon(&state.terminalState, "")
+		return
+	}
+	if len(state.terminalState.terminalPeerPublicKey) == 0 || string.ByteIndexOfFirstSubstring(lineText, "/") == 0 {
+		TerminalLinePrintFon(&state.terminalState, "commands: /to PUBLIC-KEY, /quit")
+		return
+	}
+	var messageNumber i32
+	var messageStored bool
+	messageNumber, messageStored = skychatdirect.MessageSendFon(&state.skychatDirectState, state.terminalState.terminalPeerPublicKey, lineText, tickTimeUnixNanoseconds)
+	if !messageStored {
+		TerminalLinePrintFon(&state.terminalState, "the message is too long")
+	}
+}

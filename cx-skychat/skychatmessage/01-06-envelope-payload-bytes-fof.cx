@@ -1,0 +1,33 @@
+package skychatmessage
+
+import "sys/string"
+
+// EnvelopePayloadBytesFof returns envelope as Envelope.Marshal writes it, or
+// no bytes for a type this program does not send.
+func EnvelopePayloadBytesFof(envelope EnvelopeDef) (payloadBytes []ui8) {
+	var typeName str
+	if envelope.envelopeTypeCode == EnvelopeTypeMessage {
+		typeName = "chat-msg"
+	} else if envelope.envelopeTypeCode == EnvelopeTypeReceipt {
+		typeName = "chat-ack"
+	} else if envelope.envelopeTypeCode == EnvelopeTypeRead {
+		typeName = "chat-read"
+	} else {
+		return
+	}
+	payloadBytes = JsonStringBytesAppendFof(string.BytesOfString("{\"type\":"), typeName)
+	payloadBytes = JsonMemberBytesAppendFof(payloadBytes, ",\"id\":", envelope.messageIdentifierText)
+	if string.ByteLength(envelope.messageBodyText) > 0 {
+		payloadBytes = JsonMemberBytesAppendFof(payloadBytes, ",\"body\":", envelope.messageBodyText)
+	}
+	if envelope.receiptRequested {
+		var receiptBytes []ui8 = string.BytesOfString(",\"ack\":true")
+		for byteIndex := 0; byteIndex < len(receiptBytes); byteIndex++ {
+			payloadBytes = append(payloadBytes, receiptBytes[byteIndex])
+		}
+	}
+	if string.ByteLength(envelope.repliedMessageIdentifierText) > 0 {
+		payloadBytes = JsonMemberBytesAppendFof(payloadBytes, ",\"reply_to\":", envelope.repliedMessageIdentifierText)
+	}
+	payloadBytes = append(payloadBytes, 125UB)
+}

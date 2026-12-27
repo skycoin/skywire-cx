@@ -1,0 +1,12 @@
+package skychatdirect
+
+// The states of a direct message. Arrived is a message from the peer, the
+// others are messages to the peer. Unconfirmed means that it was sent and no
+// receipt came in time. A late receipt still makes it Received.
+const MessageStatusWaiting i32 = 0
+const MessageStatusSent i32 = 1
+const MessageStatusReceived i32 = 2
+const MessageStatusRead i32 = 3
+const MessageStatusUnconfirmed i32 = 4
+const MessageStatusFailed i32 = 5
+const MessageStatusArrived i32 = 6

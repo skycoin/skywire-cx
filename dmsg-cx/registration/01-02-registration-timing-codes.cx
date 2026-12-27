@@ -1,0 +1,15 @@
+package dmsgregistration
+
+// RegistrationRenewMilliseconds is less than the 60 minutes the discovery
+// keeps the entry of a client (dmsg-discovery EntryTimeout of skywire).
+const RegistrationRenewMilliseconds i64 = 1200000L
+
+// RegistrationExchangeMillisecondsMax bounds one request and its answer.
+const RegistrationExchangeMillisecondsMax i64 = 20000L
+
+// The pause after a failed attempt doubles from the first to the last.
+const RegistrationRetryMillisecondsFirst i64 = 2000L
+const RegistrationRetryMillisecondsLast i64 = 60000L
+
+// RegistrationDiscoveryPort is the dmsg port of the discovery.
+const RegistrationDiscoveryPort i32 = 80

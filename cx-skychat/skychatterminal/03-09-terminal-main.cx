@@ -1,0 +1,64 @@
+// A Skychat client for the terminal. It needs no visor.
+//
+//	cx --enable=cipher,net,clock,file,terminal PACKAGES ++KEY-FILE ++SERVER-PK ++SERVER-HOST ++SERVER-PORT ++DISCOVERY-PK
+//
+// `make chat` starts it with a public dmsg server and the public discovery.
+package main
+
+import "disc"
+import "dmsg"
+import "dmsglink"
+import "dmsgregistration"
+import "skychatdirect"
+import "sys/cipher"
+import "sys/os"
+import "sys/string"
+import "sys/time"
+
+func main() {
+	var state SkychatTerminalState
+	var secretKey []ui8
+	var keyFound bool
+	secretKey, keyFound = KeyFileSecretKeyFon(ArgumentTextFof(0))
+	var serverPublicKey []ui8
+	var serverKeyDecoded bool
+	serverPublicKey, serverKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(ArgumentTextFof(1)))
+	var discoveryPublicKey []ui8
+	var discoveryKeyDecoded bool
+	discoveryPublicKey, discoveryKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(ArgumentTextFof(4)))
+	if !keyFound || !serverKeyDecoded || !discoveryKeyDecoded {
+		printf("cannot read the key file, the server key or the discovery key\n")
+		return
+	}
+	state.linkState.linkLocalSecretKey = secretKey
+	state.linkState.linkServerPublicKey = serverPublicKey
+	state.linkState.linkServerHost = ArgumentTextFof(2)
+	state.linkState.linkServerPort = string.ParseDecimalI32(ArgumentTextFof(3))
+	state.registrationState.registrationSecretKey = secretKey
+	state.registrationState.registrationServerPublicKey = serverPublicKey
+	state.registrationState.registrationDiscoveryPublicKey = discoveryPublicKey
+	dmsg.StreamListen(skychatdirect.SkychatPort)
+
+	if !os.TerminalRawSet(true) {
+		printf("this program needs a terminal\n")
+		return
+	}
+	var localPublicKey []ui8
+	var localKeyDerived bool
+	localPublicKey, localKeyDerived = cipher.PubKeyOfSecKey(secretKey)
+	TerminalLinePrintFon(&state.terminalState, sprintf("your public key is %s", disc.HexOfBytes(localPublicKey)))
+	TerminalLinePrintFon(&state.terminalState, "commands: /to PUBLIC-KEY, /quit")
+	for !state.terminalState.terminalEnded {
+		var tickTimeMilliseconds i64 = dmsglink.LinkSystemUpdateFon(&state.linkState, 50)
+		var tickTimeUnixNanoseconds i64 = time.UnixNano()
+		if state.linkState.linkStatusCode == dmsglink.LinkStatusEstablished {
+			dmsgregistration.RegistrationSystemUpdateFon(&state.registrationState, state.linkState.linkEstablishedCount, tickTimeUnixNanoseconds, tickTimeMilliseconds)
+			skychatdirect.SkychatDirectSystemUpdateFon(&state.skychatDirectState, state.linkState.linkEstablishedCount, tickTimeUnixNanoseconds, tickTimeMilliseconds)
+		}
+		TerminalKeysReadFon(&state, tickTimeUnixNanoseconds)
+		TerminalChangesPrintFon(&state)
+		dmsglink.LinkSystemSendFon(&state.linkState)
+	}
+	var rawEnded bool = os.TerminalRawSet(false)
+	printf("\n")
+}

@@ -1,0 +1,48 @@
+package dmsglink
+
+import "dmsg"
+import "sys/net"
+
+// LinkSystemUpdateFon dials the server when the link is closed, and hands
+// the session what arrived. It waits up to waitMilliseconds for an arrival,
+// and returns the clock of the network.
+func LinkSystemUpdateFon(state *LinkState, waitMilliseconds i32) (tickTimeMilliseconds i64) {
+	var arrivalCount i32 = net.Update(waitMilliseconds)
+	tickTimeMilliseconds = net.Clock()
+	if state.linkStatusCode == LinkStatusClosed {
+		if tickTimeMilliseconds >= state.linkDialTimeMilliseconds {
+			dmsg.SessionClientStart(state.linkLocalSecretKey, state.linkServerPublicKey)
+			state.linkSocketHandle = net.TCPDial(state.linkServerHost, state.linkServerPort)
+			state.linkStatusCode = LinkStatusConnecting
+			state.linkArrivalTimeMilliseconds = tickTimeMilliseconds
+		}
+		return
+	}
+	for arrivalIndex := 0; arrivalIndex < arrivalCount; arrivalIndex++ {
+		var socketHandle i32
+		var triggerCode i32
+		var arrivalIdentifier i32
+		var triggerDetail i32
+		socketHandle, triggerCode, arrivalIdentifier, triggerDetail = net.ReadyNext()
+		if socketHandle == state.linkSocketHandle && socketHandle != 0 {
+			if triggerCode == net.TriggerData {
+				LinkArrivalReadFon(state, arrivalIdentifier)
+				state.linkArrivalTimeMilliseconds = tickTimeMilliseconds
+			} else if triggerCode == net.TriggerClosed || triggerCode == net.TriggerError {
+				state.linkErrorCode = triggerDetail
+				LinkCloseFon(state, tickTimeMilliseconds)
+			}
+		}
+	}
+	if state.linkStatusCode == LinkStatusClosed {
+		return
+	}
+	if dmsg.SessionFailed() || tickTimeMilliseconds - state.linkArrivalTimeMilliseconds > LinkSilenceMillisecondsMax {
+		LinkCloseFon(state, tickTimeMilliseconds)
+		return
+	}
+	if state.linkStatusCode == LinkStatusConnecting && dmsg.SessionEstablished() {
+		state.linkStatusCode = LinkStatusEstablished
+		state.linkEstablishedCount = state.linkEstablishedCount + 1
+	}
+}

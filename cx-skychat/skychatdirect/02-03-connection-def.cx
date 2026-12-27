@@ -1,0 +1,12 @@
+package skychatdirect
+
+// ConnectionDef is one dmsg stream to a peer. Both sides may open one, and
+// each side answers on the one that was active last.
+type ConnectionDef struct {
+	connectionOpen bool
+	connectionPeerPublicKey []ui8
+	connectionStream i32
+	connectionArrivedBytes []ui8
+	connectionActivityTimeMilliseconds i64
+	connectionDialDeadlineMilliseconds i64
+}

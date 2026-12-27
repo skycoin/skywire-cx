@@ -7,6 +7,7 @@ The port is split at the wire protocol, not at the Go packages.
 
 - `dmsg-cx/` holds everything needed to speak dmsg on the wire.
 - `skywire-cx/` holds skywire. It imports dmsg-cx, and dmsg-cx never imports it.
+- `cx-skychat/` is a Skychat client on top of dmsg-cx. `make chat` starts it.
 
 The live Go implementation in
 [skycoin/skywire](https://github.com/skycoin/skywire) `pkg/dmsg` is the

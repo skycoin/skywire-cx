@@ -1,0 +1,14 @@
+package skychatdirect
+
+// PublicKeyEqualityFof tells whether two public keys are the same.
+func PublicKeyEqualityFof(firstPublicKey []ui8, secondPublicKey []ui8) (publicKeysEqual bool) {
+	if len(firstPublicKey) != len(secondPublicKey) {
+		return
+	}
+	for byteIndex := 0; byteIndex < len(firstPublicKey); byteIndex++ {
+		if firstPublicKey[byteIndex] != secondPublicKey[byteIndex] {
+			return
+		}
+	}
+	publicKeysEqual = true
+}

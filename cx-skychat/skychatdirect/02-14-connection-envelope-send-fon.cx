@@ -1,0 +1,10 @@
+package skychatdirect
+
+import "dmsg"
+import "skychatmessage"
+
+// ConnectionEnvelopeSendFon writes one envelope as a frame on a connection.
+func ConnectionEnvelopeSendFon(state *SkychatDirectState, connectionIndex i32, envelope skychatmessage.EnvelopeDef) (envelopeWritten bool) {
+	var payloadBytes []ui8 = skychatmessage.EnvelopePayloadBytesFof(envelope)
+	envelopeWritten = dmsg.StreamWrite(state.connectionDefs[connectionIndex].connectionStream, skychatmessage.FrameBytesFof(payloadBytes))
+}

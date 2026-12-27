@@ -1,0 +1,7 @@
+package dmsgregistration
+
+// The steps of a registration: wait, read the entry the discovery holds for
+// its sequence number, send the next one.
+const RegistrationStepWaiting i32 = 0
+const RegistrationStepLookup i32 = 1
+const RegistrationStepSend i32 = 2

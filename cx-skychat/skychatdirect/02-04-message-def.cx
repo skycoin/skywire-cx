@@ -1,0 +1,13 @@
+package skychatdirect
+
+// MessageDef is one direct message. messageErrorCode is the dmsg error code
+// of a failed one, 0 when the peer gave none.
+type MessageDef struct {
+	messageIdentifierText str
+	messagePeerPublicKey []ui8
+	messageBodyText str
+	messageStatusCode i32
+	messageErrorCode ui64
+	messageTimeUnixMilliseconds i64
+	messageReceiptDeadlineMilliseconds i64
+}

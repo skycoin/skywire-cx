@@ -1,0 +1,39 @@
+package skychatdirect
+
+import "skychatmessage"
+import "sys/string"
+
+// ConnectionPayloadReceiveFon handles one payload of a peer as handleFrame
+// of skywire's pkg/skychat/dm: it answers a message that asks for a receipt
+// and stores the text.
+func ConnectionPayloadReceiveFon(state *SkychatDirectState, connectionIndex i32, payloadBytes []ui8, tickTimeUnixNanoseconds i64) {
+	var envelope skychatmessage.EnvelopeDef = skychatmessage.EnvelopeOfPayloadFof(payloadBytes)
+	var peerPublicKey []ui8 = state.connectionDefs[connectionIndex].connectionPeerPublicKey
+	if envelope.envelopeTypeCode == skychatmessage.EnvelopeTypeReceipt {
+		MessageReceiptApplyFon(state, peerPublicKey, envelope.messageIdentifierText, MessageStatusReceived)
+		return
+	}
+	if envelope.envelopeTypeCode == skychatmessage.EnvelopeTypeRead {
+		MessageReceiptApplyFon(state, peerPublicKey, envelope.messageIdentifierText, MessageStatusRead)
+		return
+	}
+	if envelope.envelopeTypeCode != skychatmessage.EnvelopeTypeMessage && envelope.envelopeTypeCode != skychatmessage.EnvelopeTypeText {
+		return
+	}
+	if envelope.receiptRequested && string.ByteLength(envelope.messageIdentifierText) > 0 {
+		var receipt skychatmessage.EnvelopeDef
+		receipt.envelopeTypeCode = skychatmessage.EnvelopeTypeReceipt
+		receipt.messageIdentifierText = envelope.messageIdentifierText
+		var receiptWritten bool = ConnectionEnvelopeSendFon(state, connectionIndex, receipt)
+	}
+	if string.ByteLength(envelope.messageBodyText) == 0 {
+		return
+	}
+	var message MessageDef
+	message.messageIdentifierText = envelope.messageIdentifierText
+	message.messagePeerPublicKey = peerPublicKey
+	message.messageBodyText = envelope.messageBodyText
+	message.messageStatusCode = MessageStatusArrived
+	message.messageTimeUnixMilliseconds = tickTimeUnixNanoseconds / 1000000L
+	var messageNumber i32 = MessageAddFon(state, message)
+}

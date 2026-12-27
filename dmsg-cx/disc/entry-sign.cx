@@ -1,0 +1,41 @@
+// The entry a client registers, so that other clients find the server it
+// is on (pkg/dmsg/disc/entry.go NewClientEntry, entry_sign.go).
+package disc
+
+import "sys/cipher"
+import "sys/string"
+
+// EntryRegisterPath is the endpoint of pkg/dmsg/disc/client.go PostEntry.
+const EntryRegisterPath str = "/dmsg-discovery/entry/"
+
+// EntryVersion is currentVersion of pkg/dmsg/disc/entry.go.
+const EntryVersion str = "0.0.1"
+
+// entryClientJSON returns entry as encoding/json writes a client entry, the
+// fields in the order of the Go struct. The signature covers the text
+// without a signature.
+func entryClientJSON(entry Entry, signature []ui8) (text str) {
+	text = sprintf("{\"version\":\"%s\",\"sequence\":%d,\"timestamp\":%d,\"static\":\"%s\",\"client\":{\"delegated_servers\":[", entry.Version, entry.Sequence, entry.Timestamp, HexOfBytes(entry.Static))
+	for i := 0; i < EntryDelegatedServerCount(entry); i++ {
+		if i > 0 {
+			text = string.Concatenation(text, ",")
+		}
+		text = string.Concatenation(text, sprintf("\"%s\"", HexOfBytes(EntryDelegatedServer(entry, i))))
+	}
+	text = string.Concatenation(text, "]}")
+	if len(signature) > 0 {
+		text = string.Concatenation(text, sprintf(",\"signature\":\"%s\"", HexOfBytes(signature)))
+	}
+	text = string.Concatenation(text, "}")
+}
+
+// EntryClientSign returns the JSON body that registers entry, signed with
+// the secret key sk of entry.Static (Entry.Sign).
+func EntryClientSign(entry Entry, sk []ui8) (body []ui8, signed bool) {
+	var signature []ui8
+	var signedText []ui8 = string.BytesOfString(entryClientJSON(entry, []ui8{}))
+	signature, signed = cipher.SignatureSign(cipher.Sha256OfBytes(signedText), sk)
+	if signed {
+		body = string.BytesOfString(entryClientJSON(entry, signature))
+	}
+}

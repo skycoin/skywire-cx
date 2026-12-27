@@ -1,0 +1,11 @@
+package skychatmessage
+
+// EnvelopeDef is Envelope of skywire's pkg/skychat/message/message.go. For a
+// receipt messageIdentifierText names the message that arrived.
+type EnvelopeDef struct {
+	envelopeTypeCode i32
+	messageIdentifierText str
+	messageBodyText str
+	receiptRequested bool
+	repliedMessageIdentifierText str
+}

@@ -1,0 +1,22 @@
+package skychatmessage
+
+// FramePayloadFirstFof returns the payload of the first whole frame of
+// streamBytes and the bytes the frame takes. frameSize is 0 while the frame
+// is incomplete and -1 for a length ReadFrame of skywire refuses.
+func FramePayloadFirstFof(streamBytes []ui8) (payloadBytes []ui8, frameSize i32) {
+	if len(streamBytes) < FrameHeaderSize {
+		return
+	}
+	var payloadSize i32 = ui8.i32(streamBytes[1]) * 65536 + ui8.i32(streamBytes[2]) * 256 + ui8.i32(streamBytes[3])
+	if streamBytes[0] != 0UB || payloadSize == 0 || payloadSize > FramePayloadSizeMax {
+		frameSize = -1
+		return
+	}
+	if len(streamBytes) < FrameHeaderSize + payloadSize {
+		return
+	}
+	for byteIndex := 0; byteIndex < payloadSize; byteIndex++ {
+		payloadBytes = append(payloadBytes, streamBytes[FrameHeaderSize + byteIndex])
+	}
+	frameSize = FrameHeaderSize + payloadSize
+}

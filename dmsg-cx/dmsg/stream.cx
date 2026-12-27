@@ -2,25 +2,32 @@
 // yamux stream. Its first frame is the signed StreamRequest sealed with the
 // session noise, and the destination answers with a signed StreamResponse.
 // The two carry the KK handshake of the stream, whose frames then carry the
-// data end to end.
+// data end to end. This file dials and carries streams, and
+// stream-accept.cx answers the ones other clients dial.
 package dmsg
 
 import "noise"
 import "sys/time"
 import "yamux"
 
-// The states of a stream.
+// The states of a stream. A free one was released, and its index is given
+// to the next stream.
+const StreamStateFree i32 = 0
 const StreamStateRequested i32 = 1
 const StreamStateAccepted i32 = 2
 const StreamStateRefused i32 = 3
 const StreamStateFailed i32 = 4
+const StreamStateAccepting i32 = 5
 
-// StreamPortFirst is the first local port the streams take, the first
-// ephemeral port of dmsg's porter.
+// The local ports a dialed stream takes, the ephemeral ports of dmsg's
+// porter.
 const StreamPortFirst i32 = 49152
+const StreamPortCount i32 = 16384
 
+var streamPortNext i32
 var streamYamuxIds []i32
 var streamStates []i32
+var streamDialed []bool
 var streamHandshakes []noise.HandshakeState
 var streamRequests []StreamRequest
 var streamRaw [][]ui8
@@ -28,22 +35,81 @@ var streamPlain [][]ui8
 var streamErrCodes []ui64
 var streamRemoteClosed []bool
 
-func streamsReset() { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed
+func streamsReset() { global streamPortNext, streamYamuxIds, streamStates, streamDialed, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed
+	streamPortNext = 0
 	streamYamuxIds = []i32{}
 	streamStates = []i32{}
+	streamDialed = []bool{}
 	streamHandshakes = []noise.HandshakeState{}
 	streamRequests = []StreamRequest{}
 	streamRaw = [][]ui8{}
 	streamPlain = [][]ui8{}
 	streamErrCodes = []ui64{}
 	streamRemoteClosed = []bool{}
+	streamAcceptedReset()
+}
+
+// streamAdd returns the index of a new stream on yamux stream id, a
+// released one where there is one.
+func streamAdd(id i32) (stream i32) { global streamYamuxIds, streamStates, streamDialed, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed
+	var handshake noise.HandshakeState
+	var req StreamRequest
+	stream = -1
+	for i := 0; i < len(streamStates); i++ {
+		if stream < 0 && streamStates[i] == StreamStateFree {
+			stream = i
+		}
+	}
+	if stream < 0 {
+		stream = len(streamStates)
+		streamYamuxIds = append(streamYamuxIds, id)
+		streamStates = append(streamStates, StreamStateFree)
+		streamDialed = append(streamDialed, false)
+		streamHandshakes = append(streamHandshakes, handshake)
+		streamRequests = append(streamRequests, req)
+		streamRaw = append(streamRaw, []ui8{})
+		streamPlain = append(streamPlain, []ui8{})
+		streamErrCodes = append(streamErrCodes, 0UL)
+		streamRemoteClosed = append(streamRemoteClosed, false)
+		return
+	}
+	streamYamuxIds[stream] = id
+	streamDialed[stream] = false
+	streamHandshakes[stream] = handshake
+	streamRequests[stream] = req
+	streamRaw[stream] = []ui8{}
+	streamPlain[stream] = []ui8{}
+	streamErrCodes[stream] = 0UL
+	streamRemoteClosed[stream] = false
+}
+
+// StreamRelease closes stream and frees its index, so a session that opens
+// streams for days does not grow. What still arrives on it is dropped.
+func StreamRelease(stream i32) { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain
+	var handshake noise.HandshakeState
+	var req StreamRequest
+	yamux.StreamClose(streamYamuxIds[stream])
+	yamux.StreamRelease(streamYamuxIds[stream])
+	streamStates[stream] = StreamStateFree
+	streamHandshakes[stream] = handshake
+	streamRequests[stream] = req
+	streamRaw[stream] = []ui8{}
+	streamPlain[stream] = []ui8{}
+}
+
+// StreamRemotePK returns the public key of the client at the other end.
+func StreamRemotePK(stream i32) (pk []ui8) { global streamDialed, streamRequests
+	if streamDialed[stream] {
+		pk = streamRequests[stream].DstAddr.PK
+	} else {
+		pk = streamRequests[stream].SrcAddr.PK
+	}
 }
 
 // StreamDial opens a stream to dstPK:dstPort through the session's server
 // and returns its index. The stream is requested until the response
 // arrives (Client.DialStream, Stream.writeRequest).
-func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain, streamErrCodes, streamRemoteClosed, sessionLocalSK, sessionLocalPK
-	stream = len(streamYamuxIds)
+func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamPortNext, streamStates, streamDialed, streamHandshakes, streamRequests, sessionLocalSK, sessionLocalPK
 	var handshake noise.HandshakeState = noise.HandshakeKKInitiatorNew(sessionLocalSK, dstPK)
 	var message []ui8
 	var written bool
@@ -52,7 +118,8 @@ func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamYamuxIds, 
 	var req StreamRequest
 	req.Timestamp = time.UnixNano()
 	req.SrcAddr.PK = sessionLocalPK
-	req.SrcAddr.Port = StreamPortFirst + stream
+	req.SrcAddr.Port = StreamPortFirst + streamPortNext
+	streamPortNext = (streamPortNext + 1) % StreamPortCount
 	req.DstAddr.PK = dstPK
 	req.DstAddr.Port = dstPort
 	req.NoiseMsg = message
@@ -65,18 +132,15 @@ func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamYamuxIds, 
 	frame, sealed = sessionObjectSeal(obj)
 
 	var id i32 = yamux.StreamOpen()
-	streamYamuxIds = append(streamYamuxIds, id)
-	streamHandshakes = append(streamHandshakes, handshake)
-	streamRequests = append(streamRequests, req)
-	streamRaw = append(streamRaw, []ui8{})
-	streamPlain = append(streamPlain, []ui8{})
-	streamErrCodes = append(streamErrCodes, 0UL)
-	streamRemoteClosed = append(streamRemoteClosed, false)
+	stream = streamAdd(id)
+	streamDialed[stream] = true
+	streamHandshakes[stream] = handshake
+	streamRequests[stream] = req
 	if !written || !signed || !sealed {
-		streamStates = append(streamStates, StreamStateFailed)
+		streamStates[stream] = StreamStateFailed
 		return
 	}
-	streamStates = append(streamStates, StreamStateRequested)
+	streamStates[stream] = StreamStateRequested
 	yamux.StreamWrite(id, frame)
 }
 
@@ -121,10 +185,15 @@ func StreamClose(stream i32) { global streamYamuxIds
 	yamux.StreamClose(streamYamuxIds[stream])
 }
 
-// streamsService moves what yamux received into the streams: the response
-// of a requested stream, then the KK frames of an accepted one.
+// streamsService moves what yamux received into the streams: the request of
+// an incoming stream, the response
+// of a requested one, then the KK frames of an accepted one.
 func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRemoteClosed
+	streamsAccept()
 	for stream := 0; stream < len(streamYamuxIds); stream++ {
+		if streamStates[stream] == StreamStateFree {
+			continue
+		}
 		var id i32 = streamYamuxIds[stream]
 		var raw []ui8 = streamRaw[stream]
 		var arrived []ui8 = yamux.StreamRead(id)
@@ -132,17 +201,27 @@ func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRe
 			raw = append(raw, arrived[i])
 		}
 		streamRaw[stream] = raw
+		var incoming bool = streamStates[stream] == StreamStateAccepting
 		var more bool = true
 		for more {
 			more = false
 			if streamStates[stream] == StreamStateRequested {
 				more = streamResponseTake(stream)
+			} else if streamStates[stream] == StreamStateAccepting {
+				more = streamRequestTake(stream)
 			} else if streamStates[stream] == StreamStateAccepted {
 				more = streamFrameTake(stream)
 			}
 		}
 		if yamux.StreamRemoteClosed(id) {
 			streamRemoteClosed[stream] = true
+			if streamStates[stream] == StreamStateRequested || streamStates[stream] == StreamStateAccepting {
+				streamStates[stream] = StreamStateFailed
+			}
+		}
+		// No caller knows an incoming stream that was not accepted.
+		if incoming && (streamStates[stream] == StreamStateRefused || streamStates[stream] == StreamStateFailed) {
+			StreamRelease(stream)
 		}
 	}
 }

@@ -1,0 +1,18 @@
+package skychatdirect
+
+// SkychatPort is chatPort of skywire's pkg/skychat/dm.
+const SkychatPort i32 = 1
+
+// ConnectionCountMax and MessageCountMax are the lengths of the arrays in
+// SkychatDirectState, which CX wants as literal numbers.
+const ConnectionCountMax i32 = 16
+const MessageCountMax i32 = 256
+
+// MessageBodySizeMax keeps a message in one frame, also when each byte takes
+// the six bytes of a JSON escape.
+const MessageBodySizeMax i32 = 8192
+
+// ConnectionDialMillisecondsMax bounds the dial of a peer, and
+// MessageReceiptMillisecondsMax the wait for a receipt.
+const ConnectionDialMillisecondsMax i64 = 15000L
+const MessageReceiptMillisecondsMax i64 = 20000L

@@ -1,0 +1,33 @@
+package dmsglink
+
+import "dmsg"
+import "sys/net"
+
+// LinkSystemSendFon hands the socket what the session has to send. Main
+// calls it last in a tick. What the socket does not take waits here.
+func LinkSystemSendFon(state *LinkState) {
+	if state.linkStatusCode == LinkStatusClosed {
+		return
+	}
+	var sessionBytes []ui8 = dmsg.SessionOutputTake()
+	for byteIndex := 0; byteIndex < len(sessionBytes); byteIndex++ {
+		state.linkUnsentBytes = append(state.linkUnsentBytes, sessionBytes[byteIndex])
+	}
+	var writeSize i32 = len(state.linkUnsentBytes)
+	if writeSize == 0 {
+		return
+	}
+	var writeBuffer [16384]ui8
+	if writeSize > 16384 {
+		writeSize = 16384
+	}
+	for byteIndex := 0; byteIndex < writeSize; byteIndex++ {
+		writeBuffer[byteIndex] = state.linkUnsentBytes[byteIndex]
+	}
+	var queuedSize i32 = net.Write(state.linkSocketHandle, writeBuffer, writeSize)
+	var laterBytes []ui8
+	for byteIndex := queuedSize; byteIndex < len(state.linkUnsentBytes); byteIndex++ {
+		laterBytes = append(laterBytes, state.linkUnsentBytes[byteIndex])
+	}
+	state.linkUnsentBytes = laterBytes
+}

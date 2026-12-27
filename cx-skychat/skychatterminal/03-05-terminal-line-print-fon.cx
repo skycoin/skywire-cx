@@ -1,0 +1,8 @@
+package main
+
+import "sys/string"
+
+// TerminalLinePrintFon prints a line above the line that is typed.
+func TerminalLinePrintFon(terminalState *TerminalState, lineText str) {
+	printf("\r\x1b[K%s\r\n> %s", lineText, string.StringOfBytes(terminalState.terminalLineBytes))
+}

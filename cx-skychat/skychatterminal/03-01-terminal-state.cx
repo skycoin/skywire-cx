@@ -1,0 +1,25 @@
+package main
+
+import "dmsglink"
+import "dmsgregistration"
+import "skychatdirect"
+
+// TerminalState is what the terminal shows: the line that is typed, the
+// peer it goes to, and which messages and states are already printed.
+type TerminalState struct {
+	terminalLineBytes []ui8
+	terminalPeerPublicKey []ui8
+	terminalShownMessageCount i32
+	terminalShownStatusCodes [256]i32
+	terminalShownRegistration bool
+	terminalShownLinkStatusCode i32
+	terminalEnded bool
+}
+
+// SkychatTerminalState is all state of the program, one struct per system.
+type SkychatTerminalState struct {
+	linkState dmsglink.LinkState
+	registrationState dmsgregistration.RegistrationState
+	skychatDirectState skychatdirect.SkychatDirectState
+	terminalState TerminalState
+}

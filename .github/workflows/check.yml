@@ -17,8 +17,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     env:
-      # The skycoin-cx commit cx is built from, at or after skycoin-cx#686.
-      SKYCOIN_CX_REF: d98a21c0aac9a86b9fabb5e98329a85e11b1ba5d
+      # The skycoin-cx commit cx is built from, the one the Skychat client was tested with.
+      SKYCOIN_CX_REF: a3443709623eadb5e0e9c7c3bc6c6f2335a86fe9
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -33,5 +33,5 @@ jobs:
         with:
           go-version-file: .skycoin-cx/go.mod
       - name: build cx
-        run: cd .skycoin-cx && go build -o "$RUNNER_TEMP/cx" ./t11-cx-command-cx
+        run: cd .skycoin-cx && go build -o "$RUNNER_TEMP/cx" .
       - run: make check CX="$RUNNER_TEMP/cx"

@@ -1,0 +1,14 @@
+package dmsgregistration
+
+import "dmsg"
+
+// RegistrationExchangeStartFon opens a stream to the discovery for one
+// request.
+func RegistrationExchangeStartFon(state *RegistrationState, stepCode i32, requestBytes []ui8, tickTimeMilliseconds i64) {
+	state.registrationStepCode = stepCode
+	state.registrationRequestBytes = requestBytes
+	state.registrationResponseBytes = []ui8{}
+	state.registrationResponseStatus = 0
+	state.registrationDeadlineMilliseconds = tickTimeMilliseconds + RegistrationExchangeMillisecondsMax
+	state.registrationStream = dmsg.StreamDial(state.registrationDiscoveryPublicKey, RegistrationDiscoveryPort)
+}

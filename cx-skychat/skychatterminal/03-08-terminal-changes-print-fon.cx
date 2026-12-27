@@ -1,0 +1,54 @@
+package main
+
+import "disc"
+import "dmsglink"
+import "skychatdirect"
+
+// TerminalChangesPrintFon prints the messages and the changes of state since
+// the last tick.
+func TerminalChangesPrintFon(state *SkychatTerminalState) {
+	if state.terminalState.terminalShownLinkStatusCode != state.linkState.linkStatusCode {
+		state.terminalState.terminalShownLinkStatusCode = state.linkState.linkStatusCode
+		if state.linkState.linkStatusCode == dmsglink.LinkStatusEstablished {
+			TerminalLinePrintFon(&state.terminalState, "connected to the dmsg server")
+		} else if state.linkState.linkStatusCode == dmsglink.LinkStatusClosed {
+			TerminalLinePrintFon(&state.terminalState, "not connected, dialing again")
+		}
+	}
+	if state.terminalState.terminalShownRegistration != state.registrationState.registrationCurrent {
+		state.terminalState.terminalShownRegistration = state.registrationState.registrationCurrent
+		if state.registrationState.registrationCurrent {
+			TerminalLinePrintFon(&state.terminalState, "registered, peers can reach this key")
+		}
+	}
+	var messageNumber i32 = state.skychatDirectState.messageCount - skychatdirect.MessageCountMax
+	if messageNumber < 0 {
+		messageNumber = 0
+	}
+	for messageNumber < state.skychatDirectState.messageCount {
+		var messageIndex i32 = messageNumber % skychatdirect.MessageCountMax
+		var statusCode i32 = state.skychatDirectState.messageDefs[messageIndex].messageStatusCode
+		if messageNumber >= state.terminalState.terminalShownMessageCount {
+			state.terminalState.terminalShownStatusCodes[messageIndex] = skychatdirect.MessageStatusWaiting
+			if statusCode == skychatdirect.MessageStatusArrived {
+				TerminalLinePrintFon(&state.terminalState, sprintf("%s: %s", disc.HexOfBytes(state.skychatDirectState.messageDefs[messageIndex].messagePeerPublicKey), ShownTextFof(state.skychatDirectState.messageDefs[messageIndex].messageBodyText)))
+			} else {
+				TerminalLinePrintFon(&state.terminalState, sprintf("me [%d]: %s", messageNumber, ShownTextFof(state.skychatDirectState.messageDefs[messageIndex].messageBodyText)))
+			}
+			state.terminalState.terminalShownMessageCount = messageNumber + 1
+		}
+		if statusCode != state.terminalState.terminalShownStatusCodes[messageIndex] {
+			state.terminalState.terminalShownStatusCodes[messageIndex] = statusCode
+			if statusCode == skychatdirect.MessageStatusReceived {
+				TerminalLinePrintFon(&state.terminalState, sprintf("[%d] received", messageNumber))
+			} else if statusCode == skychatdirect.MessageStatusRead {
+				TerminalLinePrintFon(&state.terminalState, sprintf("[%d] read", messageNumber))
+			} else if statusCode == skychatdirect.MessageStatusUnconfirmed {
+				TerminalLinePrintFon(&state.terminalState, sprintf("[%d] sent, no receipt came", messageNumber))
+			} else if statusCode == skychatdirect.MessageStatusFailed {
+				TerminalLinePrintFon(&state.terminalState, sprintf("[%d] the peer cannot be reached, dmsg error %d", messageNumber, state.skychatDirectState.messageDefs[messageIndex].messageErrorCode))
+			}
+		}
+		messageNumber = messageNumber + 1
+	}
+}
