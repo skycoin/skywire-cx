@@ -1,0 +1,7 @@
+package skychatmessage
+
+// FramePayloadSizeMax is MaxFrameSize of pkg/skychat/message/message.go.
+const FramePayloadSizeMax i32 = 65536
+
+// FrameHeaderSize is the length of a payload, 4 bytes big endian.
+const FrameHeaderSize i32 = 4

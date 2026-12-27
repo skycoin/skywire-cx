@@ -1,0 +1,35 @@
+package skychatdirect
+
+import "dmsg"
+import "skychatmessage"
+
+// MessageAdvanceFon sends a waiting message on the connection to its peer,
+// which it dials first when there is none, and ends the wait for a receipt.
+func MessageAdvanceFon(state *SkychatDirectState, messageIndex i32, tickTimeMilliseconds i64) {
+	if state.messageDefs[messageIndex].messageStatusCode == MessageStatusSent {
+		if tickTimeMilliseconds > state.messageDefs[messageIndex].messageReceiptDeadlineMilliseconds {
+			state.messageDefs[messageIndex].messageStatusCode = MessageStatusUnconfirmed
+		}
+		return
+	}
+	if state.messageDefs[messageIndex].messageStatusCode != MessageStatusWaiting {
+		return
+	}
+	var connectionIndex i32 = ConnectionIndexOfPeerFof(state, state.messageDefs[messageIndex].messagePeerPublicKey)
+	if connectionIndex < 0 {
+		ConnectionOpenFon(state, dmsg.StreamDial(state.messageDefs[messageIndex].messagePeerPublicKey, SkychatPort), tickTimeMilliseconds)
+		return
+	}
+	if dmsg.StreamState(state.connectionDefs[connectionIndex].connectionStream) != dmsg.StreamStateAccepted {
+		return
+	}
+	var envelope skychatmessage.EnvelopeDef
+	envelope.envelopeTypeCode = skychatmessage.EnvelopeTypeMessage
+	envelope.messageIdentifierText = state.messageDefs[messageIndex].messageIdentifierText
+	envelope.messageBodyText = state.messageDefs[messageIndex].messageBodyText
+	envelope.receiptRequested = true
+	if ConnectionEnvelopeSendFon(state, connectionIndex, envelope) {
+		state.messageDefs[messageIndex].messageStatusCode = MessageStatusSent
+		state.messageDefs[messageIndex].messageReceiptDeadlineMilliseconds = tickTimeMilliseconds + MessageReceiptMillisecondsMax
+	}
+}

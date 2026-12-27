@@ -1,0 +1,34 @@
+package skychatdirect
+
+import "dmsg"
+
+// SkychatDirectSystemUpdateFon takes the streams peers opened, reads all
+// connections and sends what waits. sessionNumber is the number of the dmsg
+// session. When it changes, the streams of the session before are gone.
+func SkychatDirectSystemUpdateFon(state *SkychatDirectState, sessionNumber i32, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
+	if state.directSessionNumber != sessionNumber {
+		state.directSessionNumber = sessionNumber
+		for connectionIndex := 0; connectionIndex < ConnectionCountMax; connectionIndex++ {
+			state.connectionDefs[connectionIndex].connectionOpen = false
+		}
+	}
+	var acceptedStream i32 = dmsg.StreamAcceptNext()
+	for acceptedStream >= 0 {
+		ConnectionOpenFon(state, acceptedStream, tickTimeMilliseconds)
+		acceptedStream = dmsg.StreamAcceptNext()
+	}
+	for connectionIndex := 0; connectionIndex < ConnectionCountMax; connectionIndex++ {
+		if state.connectionDefs[connectionIndex].connectionOpen {
+			ConnectionAdvanceFon(state, connectionIndex, tickTimeUnixNanoseconds, tickTimeMilliseconds)
+		}
+	}
+	// Oldest first, so messages to one peer keep their order.
+	var messageNumber i32 = state.messageCount - MessageCountMax
+	if messageNumber < 0 {
+		messageNumber = 0
+	}
+	for messageNumber < state.messageCount {
+		MessageAdvanceFon(state, messageNumber % MessageCountMax, tickTimeMilliseconds)
+		messageNumber = messageNumber + 1
+	}
+}

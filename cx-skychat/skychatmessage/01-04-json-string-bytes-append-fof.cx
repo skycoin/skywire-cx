@@ -1,0 +1,28 @@
+package skychatmessage
+
+import "sys/string"
+
+// JsonStringBytesAppendFof returns jsonBytes with text added as a JSON
+// string. Quotes, backslashes and control characters are escaped.
+func JsonStringBytesAppendFof(jsonBytes []ui8, text str) (appendedBytes []ui8) {
+	var textBytes []ui8 = string.BytesOfString(text)
+	var hexadecimalDigits []ui8 = string.BytesOfString("0123456789abcdef")
+	appendedBytes = append(jsonBytes, 34UB)
+	for byteIndex := 0; byteIndex < len(textBytes); byteIndex++ {
+		var textByte ui8 = textBytes[byteIndex]
+		if textByte == 34UB || textByte == 92UB {
+			appendedBytes = append(appendedBytes, 92UB)
+			appendedBytes = append(appendedBytes, textByte)
+		} else if textByte < 32UB {
+			var escapeBytes []ui8 = string.BytesOfString("\\u00")
+			for escapeIndex := 0; escapeIndex < len(escapeBytes); escapeIndex++ {
+				appendedBytes = append(appendedBytes, escapeBytes[escapeIndex])
+			}
+			appendedBytes = append(appendedBytes, hexadecimalDigits[ui8.i32(textByte / 16UB)])
+			appendedBytes = append(appendedBytes, hexadecimalDigits[ui8.i32(textByte % 16UB)])
+		} else {
+			appendedBytes = append(appendedBytes, textByte)
+		}
+	}
+	appendedBytes = append(appendedBytes, 34UB)
+}

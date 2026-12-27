@@ -1,0 +1,14 @@
+package skychatmessage
+
+// FrameBytesFof returns payloadBytes as WriteFrame sends them: the length,
+// 4 bytes big endian, then the payload.
+func FrameBytesFof(payloadBytes []ui8) (frameBytes []ui8) {
+	var payloadSize i32 = len(payloadBytes)
+	frameBytes = append(frameBytes, i32.ui8(payloadSize / 16777216))
+	frameBytes = append(frameBytes, i32.ui8(payloadSize / 65536 % 256))
+	frameBytes = append(frameBytes, i32.ui8(payloadSize / 256 % 256))
+	frameBytes = append(frameBytes, i32.ui8(payloadSize % 256))
+	for byteIndex := 0; byteIndex < payloadSize; byteIndex++ {
+		frameBytes = append(frameBytes, payloadBytes[byteIndex])
+	}
+}

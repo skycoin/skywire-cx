@@ -1,0 +1,24 @@
+package main
+
+import "sys/string"
+
+// ShownTextFof returns text of a peer without control characters, so that a
+// message cannot send commands to the terminal. The second byte range is the
+// C1 control characters, which UTF-8 writes as 0xC2 0x80 to 0xC2 0x9F.
+func ShownTextFof(text str) (shownText str) {
+	var textBytes []ui8 = string.BytesOfString(text)
+	var shownBytes []ui8
+	for byteIndex := 0; byteIndex < len(textBytes); byteIndex++ {
+		var controlByte bool = textBytes[byteIndex] < 32UB || textBytes[byteIndex] == 127UB
+		if byteIndex > 0 && textBytes[byteIndex - 1] == 194UB && textBytes[byteIndex] >= 128UB && textBytes[byteIndex] < 160UB {
+			shownBytes[byteIndex - 1] = 63UB
+			controlByte = true
+		}
+		if controlByte {
+			shownBytes = append(shownBytes, 63UB)
+		} else {
+			shownBytes = append(shownBytes, textBytes[byteIndex])
+		}
+	}
+	shownText = string.StringOfBytes(shownBytes)
+}

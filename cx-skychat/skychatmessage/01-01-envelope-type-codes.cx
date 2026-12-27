@@ -1,0 +1,11 @@
+package skychatmessage
+
+// The kinds of a received payload. Text is a payload without an envelope,
+// which older peers send. Unshown is an envelope this program does not
+// handle, such as a file offer.
+const EnvelopeTypeText i32 = 0
+const EnvelopeTypeMessage i32 = 1
+const EnvelopeTypeReceipt i32 = 2
+const EnvelopeTypeRead i32 = 3
+const EnvelopeTypeDelete i32 = 4
+const EnvelopeTypeUnshown i32 = 5

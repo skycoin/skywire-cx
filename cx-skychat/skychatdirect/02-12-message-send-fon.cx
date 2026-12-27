@@ -1,0 +1,20 @@
+package skychatdirect
+
+import "sys/string"
+
+// MessageSendFon stores a message to a peer, which the next updates send.
+// messageStored is false for an empty body and one over MessageBodySizeMax.
+func MessageSendFon(state *SkychatDirectState, peerPublicKey []ui8, messageBodyText str, tickTimeUnixNanoseconds i64) (messageNumber i32, messageStored bool) {
+	var bodySize i32 = string.ByteLength(messageBodyText)
+	if bodySize == 0 || bodySize > MessageBodySizeMax {
+		return
+	}
+	var message MessageDef
+	message.messageIdentifierText = MessageIdentifierTextFof(peerPublicKey, state.messageCount, tickTimeUnixNanoseconds)
+	message.messagePeerPublicKey = peerPublicKey
+	message.messageBodyText = messageBodyText
+	message.messageStatusCode = MessageStatusWaiting
+	message.messageTimeUnixMilliseconds = tickTimeUnixNanoseconds / 1000000L
+	messageNumber = MessageAddFon(state, message)
+	messageStored = true
+}

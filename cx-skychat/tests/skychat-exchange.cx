@@ -1,0 +1,156 @@
+// The CX side of the Skychat interop test. Run by skychat.sh:
+//
+//	cx --enable=cipher,net,clock,terminal PACKAGES skychat-exchange.cx ++SERVER-PK ++SERVER-HOST ++SERVER-PORT ++DISCOVERY-PK ++ECHO-PK ++CALLER-PK
+//
+// It registers a new random key, sends three texts to the echo peer and
+// checks the receipts and the echoes, then waits for the message of the
+// caller peer, which finds this client in the discovery. Last it sends to a
+// key nobody has.
+package main
+
+import "disc"
+import "dmsg"
+import "dmsglink"
+import "dmsgregistration"
+import "skychatdirect"
+import "sys/cipher"
+import "sys/os"
+import "sys/string"
+import "sys/time"
+
+type SkychatExchangeState struct {
+	linkState dmsglink.LinkState
+	registrationState dmsgregistration.RegistrationState
+	skychatDirectState skychatdirect.SkychatDirectState
+}
+
+func ArgumentTextFof(argumentIndex i32) (argumentText str) {
+	var argumentBuffer [256]ui8
+	var argumentBytes []ui8
+	var argumentSize i32 = os.ArgRead(argumentIndex, argumentBuffer)
+	for byteIndex := 0; byteIndex < argumentSize; byteIndex++ {
+		argumentBytes = append(argumentBytes, argumentBuffer[byteIndex])
+	}
+	argumentText = string.StringOfBytes(argumentBytes)
+}
+
+func ArgumentPublicKeyFof(argumentIndex i32) (publicKey []ui8) {
+	var publicKeyDecoded bool
+	publicKey, publicKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(ArgumentTextFof(argumentIndex)))
+	test(publicKeyDecoded, true, "an argument is a public key")
+}
+
+func ExchangeTextFof(textIndex i32) (exchangeText str) {
+	if textIndex == 0 {
+		exchangeText = "hello from CX"
+	} else if textIndex == 1 {
+		exchangeText = "\"quoted\" back\\slash <tag> & tab\t line\n ünï 😀 \x01"
+	} else if textIndex == 2 {
+		// Longer than one noise frame.
+		exchangeText = "0123456789abcdef"
+		for string.ByteLength(exchangeText) < 8192 {
+			exchangeText = string.Concatenation(exchangeText, exchangeText)
+		}
+	} else {
+		exchangeText = "call back"
+	}
+}
+
+// MessageArrivedFof tells whether a peer sent a text.
+func MessageArrivedFof(state *SkychatExchangeState, peerPublicKey []ui8, text str) (messageArrived bool) {
+	for messageIndex := 0; messageIndex < state.skychatDirectState.messageCount; messageIndex++ {
+		if state.skychatDirectState.messageDefs[messageIndex].messageStatusCode == skychatdirect.MessageStatusArrived && skychatdirect.PublicKeyEqualityFof(state.skychatDirectState.messageDefs[messageIndex].messagePeerPublicKey, peerPublicKey) && string.EqualityByByteValue(state.skychatDirectState.messageDefs[messageIndex].messageBodyText, text) {
+			messageArrived = true
+		}
+	}
+}
+
+func SystemsUpdateFon(state *SkychatExchangeState) {
+	var tickTimeMilliseconds i64 = dmsglink.LinkSystemUpdateFon(&state.linkState, 100)
+	if state.linkState.linkStatusCode == dmsglink.LinkStatusEstablished {
+		dmsgregistration.RegistrationSystemUpdateFon(&state.registrationState, state.linkState.linkEstablishedCount, time.UnixNano(), tickTimeMilliseconds)
+		skychatdirect.SkychatDirectSystemUpdateFon(&state.skychatDirectState, state.linkState.linkEstablishedCount, time.UnixNano(), tickTimeMilliseconds)
+	}
+	dmsglink.LinkSystemSendFon(&state.linkState)
+}
+
+func RegistrationWaitFon(state *SkychatExchangeState) {
+	var startTimeMilliseconds i64 = time.UnixMilli()
+	for !state.registrationState.registrationCurrent && time.UnixMilli() - startTimeMilliseconds < 40000L {
+		SystemsUpdateFon(state)
+	}
+	test(state.registrationState.registrationCurrent, true, "the key is registered in the discovery")
+}
+
+func main() {
+	var state SkychatExchangeState
+	var publicKey []ui8
+	var secretKey []ui8
+	publicKey, secretKey = cipher.KeyPairGenerate()
+	state.linkState.linkLocalSecretKey = secretKey
+	state.linkState.linkServerPublicKey = ArgumentPublicKeyFof(0)
+	state.linkState.linkServerHost = ArgumentTextFof(1)
+	state.linkState.linkServerPort = string.ParseDecimalI32(ArgumentTextFof(2))
+	state.registrationState.registrationSecretKey = secretKey
+	state.registrationState.registrationServerPublicKey = state.linkState.linkServerPublicKey
+	state.registrationState.registrationDiscoveryPublicKey = ArgumentPublicKeyFof(3)
+	var echoPublicKey []ui8 = ArgumentPublicKeyFof(4)
+	var callerPublicKey []ui8 = ArgumentPublicKeyFof(5)
+	dmsg.StreamListen(skychatdirect.SkychatPort)
+	printf("cx key %s on the server %s\n", disc.HexOfBytes(publicKey), ArgumentTextFof(0))
+
+	RegistrationWaitFon(&state)
+	printf("registered\n")
+
+	// The discovery now has an entry, so a second registration must read its
+	// sequence number and send the next one.
+	state.registrationState.registrationCurrent = false
+	state.registrationState.registrationNextTimeMilliseconds = 0L
+	RegistrationWaitFon(&state)
+	printf("registered again\n")
+
+	// A closed link is dialed again and the key registered on the new session.
+	dmsglink.LinkCloseFon(&state.linkState, 0L)
+	state.registrationState.registrationCurrent = false
+	RegistrationWaitFon(&state)
+	test(state.linkState.linkEstablishedCount, 2, "the link was dialed again")
+	printf("registered after a new dial\n")
+
+	for textIndex := 0; textIndex < 4; textIndex++ {
+		var messageNumber i32
+		var messageStored bool
+		var messageText str = ExchangeTextFof(textIndex)
+		messageNumber, messageStored = skychatdirect.MessageSendFon(&state.skychatDirectState, echoPublicKey, messageText, time.UnixNano())
+		var startTimeMilliseconds i64 = time.UnixMilli()
+		for !MessageArrivedFof(&state, echoPublicKey, messageText) && time.UnixMilli() - startTimeMilliseconds < 40000L {
+			SystemsUpdateFon(&state)
+		}
+		test(MessageArrivedFof(&state, echoPublicKey, messageText), true, "the text came back")
+		test(state.skychatDirectState.messageDefs[messageNumber].messageStatusCode, skychatdirect.MessageStatusReceived, "the receipt came")
+		printf("text %d ok %d bytes\n", textIndex + 1, string.ByteLength(messageText))
+	}
+
+	var startTimeMilliseconds i64 = time.UnixMilli()
+	for !MessageArrivedFof(&state, callerPublicKey, "hello from a peer you never dialed") && time.UnixMilli() - startTimeMilliseconds < 40000L {
+		SystemsUpdateFon(&state)
+	}
+	test(MessageArrivedFof(&state, callerPublicKey, "hello from a peer you never dialed"), true, "the caller found this client in the discovery")
+	printf("dialed by the caller\n")
+
+	var nobodyPublicKey []ui8
+	var nobodySecretKey []ui8
+	nobodyPublicKey, nobodySecretKey = cipher.KeyPairGenerate()
+	var nobodyNumber i32
+	var nobodyStored bool
+	nobodyNumber, nobodyStored = skychatdirect.MessageSendFon(&state.skychatDirectState, nobodyPublicKey, "is there anybody", time.UnixNano())
+	startTimeMilliseconds = time.UnixMilli()
+	for state.skychatDirectState.messageDefs[nobodyNumber].messageStatusCode != skychatdirect.MessageStatusFailed && time.UnixMilli() - startTimeMilliseconds < 40000L {
+		SystemsUpdateFon(&state)
+	}
+	test(state.skychatDirectState.messageDefs[nobodyNumber].messageStatusCode, skychatdirect.MessageStatusFailed, "a message to nobody fails")
+	printf("nobody: dmsg error %d\n", state.skychatDirectState.messageDefs[nobodyNumber].messageErrorCode)
+	for settleIndex := 0; settleIndex < 5; settleIndex++ {
+		SystemsUpdateFon(&state)
+	}
+	printf("exchange ok\n")
+}

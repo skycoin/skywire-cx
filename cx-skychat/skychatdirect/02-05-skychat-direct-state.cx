@@ -1,0 +1,11 @@
+package skychatdirect
+
+// SkychatDirectState holds the direct messages and the connections that
+// carry them. Message number n is at n modulo MessageCountMax, so the array
+// keeps the last ones. messageCount is the number of the next message.
+type SkychatDirectState struct {
+	connectionDefs [16]ConnectionDef
+	messageDefs [256]MessageDef
+	messageCount i32
+	directSessionNumber i32
+}

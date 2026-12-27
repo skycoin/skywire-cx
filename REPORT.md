@@ -2,7 +2,7 @@
 
 This report records what skywire-cx has ported from Go to CX, how each part
 was checked against the Go implementation, and what is still missing. It
-has one section for dmsg-cx and one for skywire-cx. Charts, when there are
+has one section each for dmsg-cx, cx-skychat and skywire-cx. Charts, when there are
 any, are separate PNG files in `report/`, one chart per image.
 
 The oracle is skywire's Go code. A CX part counts as ported only when it
@@ -25,6 +25,8 @@ noise layer, then frames and the client session, then discovery. Milestone
 | Stream multiplexing (yamux, client side; dmsg servers never offer smux) | ported, byte identical | `dmsg-cx/yamux` |
 | Discovery client (entry and server list lookups over HTTP) | ported, reads what Go reads | `dmsg-cx/disc`, `dmsg-cx/http`, `dmsg-cx/json` |
 | Client session (TCP, XK, yamux, stream request and response, KK data) | works against Go | `dmsg-cx/dmsg` |
+| Streams other clients dial (listen on a port, accept, refuse) | works against Go | `dmsg-cx/dmsg` |
+| Registration of a client in discovery, over dmsg, renewed each 20 minutes | works against Go | `dmsg-cx/registration`, `dmsg-cx/disc` |
 
 The noise parameters dmsg uses are listed in
 [dmsg-cx/noise/README.md](dmsg-cx/noise/README.md). The signed objects are described in
@@ -117,6 +119,18 @@ The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
   dials it, runs the session handshake, opens a stream to the Go client
   through the server and sends 27, 5000 and 3 bytes. Each comes back, and
   the Go client reports 5030 bytes echoed on the stream from the CX key.
+- The Skychat interop test, `make test-skychat-interop`, runs a Go dmsg
+  server, the Go discovery behind dmsg port 80 and two Go peers with the
+  direct message controller of a visor, `pkg/skychat/dm` of skywire
+  v1.3.145. The CX client registers, registers again, loses its session
+  and registers on a new one. It sends four texts of up to 8192 bytes,
+  gets a receipt and the same text back for each, and takes a message of
+  a peer it never dialed, which finds it in the discovery. The Go peers
+  get a receipt from CX for all five. A message to a key nobody has
+  fails with dmsg error 307.
+- `make demo-skychat-public` runs the same exchange on the public network,
+  with random keys that expire in the public discovery. It passed on
+  2026-12-27 with the CX client on another dmsg server than the Go peer.
 - The public HTTP discovery, `http://dmsgd.skywire.skycoin.com`, answers
   every path with 404 "404 page not found" from its Caddy front on
   2026-11-29, and the CX client reads that answer. The production config
@@ -156,12 +170,20 @@ They are listed with the exact need, so they can be closed in skycoin-cx.
 
 The port itself still lacks these parts of a dmsg client:
 
-- The session holds one server connection at a time and dials streams
-  out. It does not yet accept streams other clients dial to it or
-  register its own entry in discovery.
+- The session holds one server connection at a time. A client that lost its
+  server dials the same one again and does not pick another.
 - The discovery lookups over TCP (`make test-disc-interop`) run their own
   net loop, so they run before the session socket opens. Over dmsg they
   run inside the session, as `make demo-public-discovery` shows.
+
+## cx-skychat
+
+cx-skychat sends direct messages to the Skychat of a normal visor and gets
+them from it. It needs no visor of its own. `make chat` starts it in the
+terminal.
+
+It lacks groups, files, voice, history and pairing. It ignores a request of
+the peer to delete a message, and it does not send read receipts.
 
 ## skywire-cx
 

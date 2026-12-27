@@ -1,0 +1,14 @@
+package skychatdirect
+
+import "sys/string"
+
+// MessageReceiptApplyFon notes that the peer received or read the message
+// with an identifier. A receipt from another peer changes nothing.
+func MessageReceiptApplyFon(state *SkychatDirectState, peerPublicKey []ui8, messageIdentifierText str, messageStatusCode i32) {
+	for index := 0; index < MessageCountMax && index < state.messageCount; index++ {
+		var currentStatusCode i32 = state.messageDefs[index].messageStatusCode
+		if currentStatusCode != MessageStatusArrived && currentStatusCode != MessageStatusRead && string.EqualityByByteValue(state.messageDefs[index].messageIdentifierText, messageIdentifierText) && PublicKeyEqualityFof(state.messageDefs[index].messagePeerPublicKey, peerPublicKey) {
+			state.messageDefs[index].messageStatusCode = messageStatusCode
+		}
+	}
+}

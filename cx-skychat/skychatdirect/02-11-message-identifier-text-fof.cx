@@ -1,0 +1,22 @@
+package skychatdirect
+
+import "sys/cipher"
+import "sys/string"
+
+// MessageIdentifierTextFof returns 16 hexadecimal digits, the form newID of
+// skywire's pkg/skychat/dm gives. They are the start of a SHA-256 over the
+// key of the peer, the message number and the time, so two messages differ.
+func MessageIdentifierTextFof(peerPublicKey []ui8, messageNumber i32, tickTimeUnixNanoseconds i64) (messageIdentifierText str) {
+	var hashedBytes []ui8 = string.BytesOfString(sprintf("%d %d ", messageNumber, tickTimeUnixNanoseconds))
+	for byteIndex := 0; byteIndex < len(peerPublicKey); byteIndex++ {
+		hashedBytes = append(hashedBytes, peerPublicKey[byteIndex])
+	}
+	var hashBytes []ui8 = cipher.Sha256OfBytes(hashedBytes)
+	var hexadecimalDigits []ui8 = string.BytesOfString("0123456789abcdef")
+	var identifierBytes []ui8
+	for byteIndex := 0; byteIndex < 8; byteIndex++ {
+		identifierBytes = append(identifierBytes, hexadecimalDigits[ui8.i32(hashBytes[byteIndex] / 16UB)])
+		identifierBytes = append(identifierBytes, hexadecimalDigits[ui8.i32(hashBytes[byteIndex] % 16UB)])
+	}
+	messageIdentifierText = string.StringOfBytes(identifierBytes)
+}

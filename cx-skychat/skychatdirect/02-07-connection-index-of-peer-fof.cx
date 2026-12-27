@@ -1,0 +1,14 @@
+package skychatdirect
+
+// ConnectionIndexOfPeerFof returns the connection to a peer that was active
+// last, or -1.
+func ConnectionIndexOfPeerFof(state *SkychatDirectState, peerPublicKey []ui8) (connectionIndex i32) {
+	connectionIndex = -1
+	for index := 0; index < ConnectionCountMax; index++ {
+		if state.connectionDefs[index].connectionOpen && PublicKeyEqualityFof(state.connectionDefs[index].connectionPeerPublicKey, peerPublicKey) {
+			if connectionIndex < 0 || state.connectionDefs[index].connectionActivityTimeMilliseconds > state.connectionDefs[connectionIndex].connectionActivityTimeMilliseconds {
+				connectionIndex = index
+			}
+		}
+	}
+}

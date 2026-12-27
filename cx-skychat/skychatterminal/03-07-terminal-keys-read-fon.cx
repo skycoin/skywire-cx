@@ -1,0 +1,33 @@
+package main
+
+import "sys/os"
+import "sys/string"
+
+// TerminalKeysReadFon takes the keys pressed since the last tick. Ctrl+C and
+// Ctrl+D end the program.
+func TerminalKeysReadFon(state *SkychatTerminalState, tickTimeUnixNanoseconds i64) {
+	var keyCode i32 = os.TerminalKeyRead()
+	for keyCode >= 0 {
+		if keyCode == 3 || keyCode == 4 {
+			state.terminalState.terminalEnded = true
+		} else if keyCode == 13 || keyCode == 10 {
+			TerminalLineEnterFon(state, tickTimeUnixNanoseconds)
+		} else if keyCode == 127 || keyCode == 8 {
+			// Take the bytes of one UTF-8 character.
+			var keptSize i32 = len(state.terminalState.terminalLineBytes) - 1
+			for keptSize > 0 && state.terminalState.terminalLineBytes[keptSize] / 64UB == 2UB {
+				keptSize = keptSize - 1
+			}
+			var keptBytes []ui8
+			for byteIndex := 0; byteIndex < keptSize; byteIndex++ {
+				keptBytes = append(keptBytes, state.terminalState.terminalLineBytes[byteIndex])
+			}
+			state.terminalState.terminalLineBytes = keptBytes
+			printf("\r\x1b[K> %s", string.StringOfBytes(keptBytes))
+		} else if keyCode >= 32 && keyCode < 256 {
+			state.terminalState.terminalLineBytes = append(state.terminalState.terminalLineBytes, i32.ui8(keyCode))
+			printf("%s", string.StringOfBytes([]ui8{i32.ui8(keyCode)}))
+		}
+		keyCode = os.TerminalKeyRead()
+	}
+}

@@ -1,0 +1,15 @@
+package main
+
+import "sys/os"
+import "sys/string"
+
+// ArgumentTextFof returns a program argument, or no text when there is none.
+func ArgumentTextFof(argumentIndex i32) (argumentText str) {
+	var argumentBuffer [512]ui8
+	var argumentBytes []ui8
+	var argumentSize i32 = os.ArgRead(argumentIndex, argumentBuffer)
+	for byteIndex := 0; byteIndex < argumentSize; byteIndex++ {
+		argumentBytes = append(argumentBytes, argumentBuffer[byteIndex])
+	}
+	argumentText = string.StringOfBytes(argumentBytes)
+}

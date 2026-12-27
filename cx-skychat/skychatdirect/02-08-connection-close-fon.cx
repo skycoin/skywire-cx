@@ -1,0 +1,10 @@
+package skychatdirect
+
+import "dmsg"
+
+// ConnectionCloseFon closes the stream of a connection and frees its place.
+func ConnectionCloseFon(state *SkychatDirectState, connectionIndex i32) {
+	dmsg.StreamRelease(state.connectionDefs[connectionIndex].connectionStream)
+	state.connectionDefs[connectionIndex].connectionOpen = false
+	state.connectionDefs[connectionIndex].connectionArrivedBytes = []ui8{}
+}
