@@ -1,0 +1,6 @@
+package dmsglink
+
+// The steps of a link to a dmsg server.
+const LinkStatusClosed i32 = 0
+const LinkStatusConnecting i32 = 1
+const LinkStatusEstablished i32 = 2

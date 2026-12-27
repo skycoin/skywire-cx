@@ -1,0 +1,15 @@
+package dmsglink
+
+import "sys/net"
+
+// LinkCloseFon closes the socket. The next update dials again after the
+// pause.
+func LinkCloseFon(state *LinkState, tickTimeMilliseconds i64) {
+	if state.linkSocketHandle != 0 {
+		var closed bool = net.Close(state.linkSocketHandle)
+	}
+	state.linkSocketHandle = 0
+	state.linkStatusCode = LinkStatusClosed
+	state.linkUnsentBytes = []ui8{}
+	state.linkDialTimeMilliseconds = tickTimeMilliseconds + LinkRedialMilliseconds
+}

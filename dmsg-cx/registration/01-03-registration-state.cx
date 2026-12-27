@@ -1,0 +1,20 @@
+package dmsgregistration
+
+// RegistrationState keeps the entry of this client in the dmsg discovery, so
+// that other clients find the server it is on. registrationResponseStatus is
+// the HTTP status of the last answer, 0 when none came.
+type RegistrationState struct {
+	registrationStepCode i32
+	registrationCurrent bool
+	registrationSecretKey []ui8
+	registrationServerPublicKey []ui8
+	registrationDiscoveryPublicKey []ui8
+	registrationSessionNumber i32
+	registrationStream i32
+	registrationRequestBytes []ui8
+	registrationResponseBytes []ui8
+	registrationResponseStatus i32
+	registrationNextTimeMilliseconds i64
+	registrationDeadlineMilliseconds i64
+	registrationRetryMilliseconds i64
+}

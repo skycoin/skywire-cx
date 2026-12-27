@@ -1,0 +1,18 @@
+package dmsglink
+
+// LinkState is the connection of a client to its dmsg server, the only part
+// of a client that uses a socket. linkEstablishedCount goes up with each new
+// session, so the streams of an older session are known to be gone.
+type LinkState struct {
+	linkStatusCode i32
+	linkEstablishedCount i32
+	linkLocalSecretKey []ui8
+	linkServerPublicKey []ui8
+	linkServerHost str
+	linkServerPort i32
+	linkSocketHandle i32
+	linkUnsentBytes []ui8
+	linkDialTimeMilliseconds i64
+	linkArrivalTimeMilliseconds i64
+	linkErrorCode i32
+}

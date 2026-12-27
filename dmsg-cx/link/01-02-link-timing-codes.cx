@@ -1,0 +1,8 @@
+package dmsglink
+
+// LinkSilenceMillisecondsMax is how long a link stays open while nothing
+// arrives. A dmsg server pings each 30 seconds (YamuxConfig of skywire).
+const LinkSilenceMillisecondsMax i64 = 75000L
+
+// LinkRedialMilliseconds is the pause before a closed link is dialed again.
+const LinkRedialMilliseconds i64 = 5000L
