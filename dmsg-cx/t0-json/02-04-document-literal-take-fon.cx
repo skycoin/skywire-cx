@@ -1,0 +1,18 @@
+package json
+
+import "sys/string"
+
+// DocumentLiteralTakeFon takes word at the offset.
+func DocumentLiteralTakeFon(state *JsonDocumentState, word str) {
+	var bytes []ui8 = string.BytesOfString(word)
+	if state.documentOffset+len(bytes) > len(state.documentText) {
+		state.documentFailed = true
+		return
+	}
+	for i := 0; i < len(bytes); i++ {
+		if state.documentText[state.documentOffset+i] != bytes[i] {
+			state.documentFailed = true
+		}
+	}
+	state.documentOffset = state.documentOffset + len(bytes)
+}

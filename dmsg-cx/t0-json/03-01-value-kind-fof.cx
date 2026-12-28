@@ -1,0 +1,8 @@
+package json
+
+// ValueKindFof returns the kind of a value, or 0 for an index out of range.
+func ValueKindFof(state *JsonDocumentState, index i32) (kind i32) {
+	if index >= 0 && index < len(state.valueKinds) {
+		kind = state.valueKinds[index]
+	}
+}

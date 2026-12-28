@@ -1,0 +1,8 @@
+package json
+
+import "sys/string"
+
+// ValueStringFof returns a string value as str.
+func ValueStringFof(state *JsonDocumentState, index i32) (text str) {
+	text = string.StringOfBytes(ValueBytesFof(state, index))
+}

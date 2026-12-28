@@ -1,0 +1,10 @@
+package json
+
+// DocumentValueAddFon adds a value to the table and returns its index.
+func DocumentValueAddFon(state *JsonDocumentState, kind i32, start i32) (index i32) {
+	index = len(state.valueKinds)
+	state.valueKinds = append(state.valueKinds, kind)
+	state.valueStarts = append(state.valueStarts, start)
+	state.valueEnds = append(state.valueEnds, start)
+	state.valueNexts = append(state.valueNexts, index+1)
+}

@@ -1,0 +1,48 @@
+package json
+
+// ValueBytesFof returns a string value without its escapes. A \u escape
+// becomes UTF-8. It returns nothing for another kind.
+func ValueBytesFof(state *JsonDocumentState, index i32) (out []ui8) {
+	if ValueKindFof(state, index) != ValueKindString {
+		return
+	}
+	var end i32 = state.valueEnds[index]
+	for i := state.valueStarts[index]; i < end; i++ {
+		var c ui8 = state.documentText[i]
+		if c != 92UB || i+1 >= end {
+			out = append(out, c)
+		} else {
+			i = i + 1
+			c = state.documentText[i]
+			if c == 110UB {
+				out = append(out, 10UB)
+			} else if c == 116UB {
+				out = append(out, 9UB)
+			} else if c == 114UB {
+				out = append(out, 13UB)
+			} else if c == 98UB {
+				out = append(out, 8UB)
+			} else if c == 102UB {
+				out = append(out, 12UB)
+			} else if c == 117UB && i+4 < end {
+				var code i32
+				for j := 1; j <= 4; j++ {
+					code = code*16 + HexadecimalDigitValueFof(state.documentText[i+j])
+				}
+				i = i + 4
+				if code < 128 {
+					out = append(out, i32.ui8(code))
+				} else if code < 2048 {
+					out = append(out, i32.ui8(192+code/64))
+					out = append(out, i32.ui8(128+code%64))
+				} else {
+					out = append(out, i32.ui8(224+code/4096))
+					out = append(out, i32.ui8(128+code/64%64))
+					out = append(out, i32.ui8(128+code%64))
+				}
+			} else {
+				out = append(out, c)
+			}
+		}
+	}
+}

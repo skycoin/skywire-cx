@@ -1,0 +1,13 @@
+package json
+
+// ArrayLengthFof returns the number of elements of an array.
+func ArrayLengthFof(state *JsonDocumentState, index i32) (length i32) {
+	if ValueKindFof(state, index) != ValueKindArray {
+		return
+	}
+	var element i32 = index + 1
+	for element < state.valueNexts[index] {
+		length = length + 1
+		element = state.valueNexts[element]
+	}
+}

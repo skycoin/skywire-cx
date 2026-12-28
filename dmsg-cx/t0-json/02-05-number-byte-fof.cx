@@ -1,0 +1,6 @@
+package json
+
+// NumberByteFof tells whether c can be part of a number.
+func NumberByteFof(c ui8) (number bool) {
+	number = c >= 48UB && c <= 57UB || c == 46UB || c == 101UB || c == 69UB || c == 43UB || c == 45UB
+}

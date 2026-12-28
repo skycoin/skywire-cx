@@ -1,0 +1,6 @@
+package json
+
+// ValueTrueFof tells whether a value is true.
+func ValueTrueFof(state *JsonDocumentState, index i32) (truth bool) {
+	truth = ValueKindFof(state, index) == ValueKindTrue
+}

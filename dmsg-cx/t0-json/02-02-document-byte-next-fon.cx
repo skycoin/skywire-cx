@@ -1,0 +1,10 @@
+package json
+
+// DocumentByteNextFon skips white space and returns the byte after it without
+// taking it, or 0 at the end.
+func DocumentByteNextFon(state *JsonDocumentState) (c ui8) {
+	DocumentSpaceSkipFon(state)
+	if state.documentOffset < len(state.documentText) {
+		c = state.documentText[state.documentOffset]
+	}
+}

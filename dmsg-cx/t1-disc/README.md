@@ -8,7 +8,7 @@ available servers. It needs two small packages beside it.
   parse of an HTTP/1.1 response with a Content-Length, chunked, or ended
   by the close. It works on bytes, so the same code reads a response from
   TCP or from a dmsg stream.
-- `dmsg-cx/t0-json/json.cx` is the CX package `json`, which splits a JSON
+- `dmsg-cx/t0-json` is the CX package `json`, which splits a JSON
   document into a table of values and looks them up.
 - `disc.cx` is the CX package `disc`: the endpoint paths and the `Entry`
   fields a client uses.

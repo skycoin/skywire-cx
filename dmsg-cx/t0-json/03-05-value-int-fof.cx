@@ -1,0 +1,33 @@
+package json
+
+// ValueIntFof returns an integer. converted is false for another kind, a
+// fraction, an exponent or a value out of range.
+func ValueIntFof(state *JsonDocumentState, index i32) (value i64, converted bool) {
+	if ValueKindFof(state, index) != ValueKindNumber {
+		return
+	}
+	var start i32 = state.valueStarts[index]
+	var negative bool = state.documentText[start] == 45UB
+	if negative {
+		start = start + 1
+	}
+	if start >= state.valueEnds[index] {
+		return
+	}
+	var magnitude ui64
+	for i := start; i < state.valueEnds[index]; i++ {
+		var c ui8 = state.documentText[i]
+		if c < 48UB || c > 57UB || magnitude > 922337203685477580UL {
+			return
+		}
+		magnitude = magnitude*10UL + ui8.ui64(c-48UB)
+	}
+	if magnitude > 9223372036854775807UL {
+		return
+	}
+	value = ui64.i64(magnitude)
+	if negative {
+		value = 0L - value
+	}
+	converted = true
+}
