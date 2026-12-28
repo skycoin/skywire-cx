@@ -1,0 +1,7 @@
+package yamux
+
+// The flags of a frame. They can be combined.
+const FrameFlagSYN i32 = 1
+const FrameFlagACK i32 = 2
+const FrameFlagFIN i32 = 4
+const FrameFlagRST i32 = 8

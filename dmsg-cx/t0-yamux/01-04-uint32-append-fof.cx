@@ -1,0 +1,11 @@
+package yamux
+
+// Uint32AppendFof returns out with value added, 4 bytes big endian.
+func Uint32AppendFof(out []ui8, value i32) (result []ui8) {
+	var bits ui32 = i32.ui32(value)
+	result = out
+	result = append(result, ui32.ui8(bits>>24U))
+	result = append(result, ui32.ui8(bits>>16U))
+	result = append(result, ui32.ui8(bits>>8U))
+	result = append(result, ui32.ui8(bits))
+}

@@ -1,0 +1,7 @@
+package yamux
+
+// SessionOutputTakeFon returns the bytes to send and forgets them.
+func SessionOutputTakeFon(state *YamuxState) (bytes []ui8) {
+	bytes = state.sessionOutput
+	state.sessionOutput = []ui8{}
+}

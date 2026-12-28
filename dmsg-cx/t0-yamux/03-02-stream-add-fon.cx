@@ -1,0 +1,17 @@
+package yamux
+
+// StreamAddFon returns the index of the new stream id, a released place where
+// there is one.
+func StreamAddFon(state *YamuxState, id i32) (index i32) {
+	var stream StreamDef
+	stream.streamId = id
+	stream.streamSendWindow = StreamWindowSize
+	for index < len(state.streamDefs) && state.streamDefs[index].streamId != 0 {
+		index = index + 1
+	}
+	if index < len(state.streamDefs) {
+		state.streamDefs[index] = stream
+	} else {
+		state.streamDefs = append(state.streamDefs, stream)
+	}
+}

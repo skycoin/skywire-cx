@@ -1,0 +1,14 @@
+package yamux
+
+// StreamIndexFof returns the index of stream id, or -1. No stream has the id
+// 0, which marks a released place.
+func StreamIndexFof(state *YamuxState, id i32) (index i32) {
+	var streamDefs []StreamDef = state.streamDefs
+	for i := 0; i < len(streamDefs); i++ {
+		if streamDefs[i].streamId == id && id != 0 {
+			index = i
+			return
+		}
+	}
+	index = -1
+}

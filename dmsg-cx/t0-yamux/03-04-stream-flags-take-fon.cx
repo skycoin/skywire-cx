@@ -1,0 +1,14 @@
+package yamux
+
+// StreamFlagsTakeFon applies the flags of a frame to a stream.
+func StreamFlagsTakeFon(state *YamuxState, index i32, flags i32) {
+	if flags&FrameFlagACK != 0 {
+		state.streamDefs[index].streamEstablished = true
+	}
+	if flags&FrameFlagFIN != 0 {
+		state.streamDefs[index].streamRemoteClosed = true
+	}
+	if flags&FrameFlagRST != 0 {
+		state.streamDefs[index].streamRemoteClosed = true
+	}
+}

@@ -1,0 +1,14 @@
+package yamux
+
+// SessionStartFon starts a session with no streams. The stream ids of a
+// client are odd and start at 1.
+func SessionStartFon(state *YamuxState) {
+	state.sessionInput = []ui8{}
+	state.sessionOutput = []ui8{}
+	state.sessionFailed = false
+	state.sessionStreamIdNext = 1
+	state.sessionPingIdNext = 0
+	state.sessionPingAcks = []i32{}
+	state.streamDefs = []StreamDef{}
+	state.streamAcceptedIds = []i32{}
+}

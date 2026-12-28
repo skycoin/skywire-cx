@@ -1,0 +1,9 @@
+package yamux
+
+// StreamEstablishedFof tells whether the server acknowledged the stream.
+func StreamEstablishedFof(state *YamuxState, id i32) (established bool) {
+	var index i32 = StreamIndexFof(state, id)
+	if index >= 0 {
+		established = state.streamDefs[index].streamEstablished
+	}
+}

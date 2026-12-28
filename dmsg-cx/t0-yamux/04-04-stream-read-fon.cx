@@ -1,0 +1,17 @@
+package yamux
+
+// StreamReadFon returns what arrived and forgets it. Once half the window is
+// read, it credits the server with a window update.
+func StreamReadFon(state *YamuxState, id i32) (bytes []ui8) {
+	var index i32 = StreamIndexFof(state, id)
+	if index < 0 {
+		return
+	}
+	bytes = state.streamDefs[index].streamReceived
+	state.streamDefs[index].streamReceived = []ui8{}
+	state.streamDefs[index].streamReceiveUncredited += len(bytes)
+	if state.streamDefs[index].streamReceiveUncredited >= StreamWindowSize/2 {
+		SessionBytesSendFon(state, FrameHeaderBytesFof(FrameTypeWindowUpdate, 0, id, state.streamDefs[index].streamReceiveUncredited))
+		state.streamDefs[index].streamReceiveUncredited = 0
+	}
+}

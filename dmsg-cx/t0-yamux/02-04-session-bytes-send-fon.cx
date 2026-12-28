@@ -1,0 +1,11 @@
+package yamux
+
+// SessionBytesSendFon adds bytes to what the caller has to send. The loop
+// works on a local slice, as a field behind a pointer is slower.
+func SessionBytesSendFon(state *YamuxState, bytes []ui8) {
+	var output []ui8 = state.sessionOutput
+	for i := 0; i < len(bytes); i++ {
+		output = append(output, bytes[i])
+	}
+	state.sessionOutput = output
+}

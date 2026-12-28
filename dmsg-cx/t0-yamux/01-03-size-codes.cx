@@ -1,0 +1,11 @@
+package yamux
+
+// FrameHeaderSize is the size of version, type, flags, stream id and length.
+const FrameHeaderSize i32 = 12
+
+// FramePayloadSizeMax bounds the payload of one data frame CX sends.
+const FramePayloadSizeMax i32 = 16384
+
+// StreamWindowSize is how much a side may send before the other credits it
+// (dmsg.YamuxConfig MaxStreamWindowSize).
+const StreamWindowSize i32 = 262144

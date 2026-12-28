@@ -1,0 +1,10 @@
+package yamux
+
+// StreamOpenFon opens a stream and returns its id. The window is already the
+// largest, so the SYN is an update of 0 (Session.OpenStream).
+func StreamOpenFon(state *YamuxState) (id i32) {
+	id = state.sessionStreamIdNext
+	state.sessionStreamIdNext = state.sessionStreamIdNext + 2
+	var index i32 = StreamAddFon(state, id)
+	SessionBytesSendFon(state, FrameHeaderBytesFof(FrameTypeWindowUpdate, FrameFlagSYN, id, 0))
+}

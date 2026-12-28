@@ -9,6 +9,7 @@ import "noise"
 import "yamux"
 
 var sessionHandshake noise.HandshakeState
+var sessionYamuxState yamux.YamuxState
 var sessionWindow noise.NonceWindow
 var sessionLocalSK []ui8
 var sessionLocalPK []ui8
@@ -50,12 +51,12 @@ func sessionHandshakeWrite() { global sessionHandshake, sessionOutput, sessionFa
 }
 
 // SessionInputFeed takes the bytes that arrived from the server.
-func SessionInputFeed(bytes []ui8) { global sessionHandshake, sessionInput, sessionEstablished, sessionFailed
+func SessionInputFeed(bytes []ui8) { global sessionYamuxState, sessionHandshake, sessionInput, sessionEstablished, sessionFailed
 	if sessionFailed {
 		return
 	}
 	if sessionEstablished {
-		yamux.SessionInputFeed(bytes)
+		yamux.SessionInputFeedFon(&sessionYamuxState, bytes)
 		streamsService()
 		return
 	}
@@ -80,24 +81,24 @@ func SessionInputFeed(bytes []ui8) { global sessionHandshake, sessionInput, sess
 		return
 	}
 	sessionEstablished = true
-	yamux.SessionStart()
+	yamux.SessionStartFon(&sessionYamuxState)
 	var rest []ui8
 	for i := consumed; i < len(sessionInput); i++ {
 		rest = append(rest, sessionInput[i])
 	}
 	sessionInput = []ui8{}
 	if len(rest) > 0 {
-		yamux.SessionInputFeed(rest)
+		yamux.SessionInputFeedFon(&sessionYamuxState, rest)
 		streamsService()
 	}
 }
 
 // SessionOutputTake returns the bytes to send to the server.
-func SessionOutputTake() (bytes []ui8) { global sessionOutput, sessionEstablished
+func SessionOutputTake() (bytes []ui8) { global sessionYamuxState, sessionOutput, sessionEstablished
 	bytes = sessionOutput
 	sessionOutput = []ui8{}
 	if sessionEstablished {
-		var muxed []ui8 = yamux.SessionOutputTake()
+		var muxed []ui8 = yamux.SessionOutputTakeFon(&sessionYamuxState)
 		for i := 0; i < len(muxed); i++ {
 			bytes = append(bytes, muxed[i])
 		}
@@ -110,8 +111,8 @@ func SessionEstablished() (established bool) { global sessionEstablished
 	established = sessionEstablished
 }
 
-func SessionFailed() (failed bool) { global sessionFailed
-	failed = sessionFailed || yamux.SessionFailed()
+func SessionFailed() (failed bool) { global sessionYamuxState, sessionFailed
+	failed = sessionFailed || sessionYamuxState.sessionFailed
 }
 
 // SessionLocalPK returns the client's public key.

@@ -1,0 +1,13 @@
+package yamux
+
+// StreamDef is one stream. A streamId of 0 marks a released one, whose place
+// the next stream takes.
+type StreamDef struct {
+	streamId                i32
+	streamReceived          []ui8
+	streamPending           []ui8
+	streamSendWindow        i32
+	streamReceiveUncredited i32
+	streamEstablished       bool
+	streamRemoteClosed      bool
+}

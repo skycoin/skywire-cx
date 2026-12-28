@@ -1,0 +1,14 @@
+package yamux
+
+// YamuxState is the client side of one yamux connection. The caller feeds it
+// what arrived and sends what it returns, so it needs no socket.
+type YamuxState struct {
+	sessionInput        []ui8
+	sessionOutput       []ui8
+	sessionFailed       bool
+	sessionStreamIdNext i32
+	sessionPingIdNext   i32
+	sessionPingAcks     []i32
+	streamDefs          []StreamDef
+	streamAcceptedIds   []i32
+}

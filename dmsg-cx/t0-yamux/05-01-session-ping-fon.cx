@@ -1,0 +1,8 @@
+package yamux
+
+// SessionPingFon sends a ping and returns its id. Ids start at 0.
+func SessionPingFon(state *YamuxState) (pingId i32) {
+	pingId = state.sessionPingIdNext
+	state.sessionPingIdNext = state.sessionPingIdNext + 1
+	SessionBytesSendFon(state, FrameHeaderBytesFof(FrameTypePing, FrameFlagSYN, 0, pingId))
+}

@@ -1,0 +1,11 @@
+package yamux
+
+// FrameHeaderBytesFof returns a frame header (const.go header.encode).
+func FrameHeaderBytesFof(frameType i32, flags i32, streamId i32, length i32) (header []ui8) {
+	header = append(header, 0UB)
+	header = append(header, i32.ui8(frameType))
+	header = append(header, i32.ui8(flags/256))
+	header = append(header, i32.ui8(flags%256))
+	header = Uint32AppendFof(header, streamId)
+	header = Uint32AppendFof(header, length)
+}
