@@ -1,0 +1,10 @@
+package yamux
+
+// Uint32OfBytesFof reads 4 bytes big endian from start on.
+func Uint32OfBytesFof(source []ui8, start i32) (value i32) {
+	var bits ui32
+	for i := 0; i < 4; i++ {
+		bits = bits<<8U | ui8.ui32(source[start+i])
+	}
+	value = ui32.i32(bits)
+}

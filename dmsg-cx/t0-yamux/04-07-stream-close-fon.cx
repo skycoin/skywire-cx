@@ -1,0 +1,6 @@
+package yamux
+
+// StreamCloseFon half closes the stream with a FIN (Stream.Close).
+func StreamCloseFon(state *YamuxState, id i32) {
+	SessionBytesSendFon(state, FrameHeaderBytesFof(FrameTypeWindowUpdate, FrameFlagFIN, id, 0))
+}

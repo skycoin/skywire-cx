@@ -1,0 +1,8 @@
+package yamux
+
+// The frame types of the yamux specification
+// (https://github.com/hashicorp/yamux/blob/master/spec.md).
+const FrameTypeData i32 = 0
+const FrameTypeWindowUpdate i32 = 1
+const FrameTypePing i32 = 2
+const FrameTypeGoAway i32 = 3

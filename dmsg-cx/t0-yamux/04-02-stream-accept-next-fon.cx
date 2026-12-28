@@ -1,0 +1,18 @@
+package yamux
+
+// StreamAcceptNextFon acknowledges a stream the server opened and returns its
+// id, or 0 for none (Session.AcceptStream).
+func StreamAcceptNextFon(state *YamuxState) (id i32) {
+	if len(state.streamAcceptedIds) == 0 {
+		return
+	}
+	id = state.streamAcceptedIds[0]
+	var rest []i32
+	for i := 1; i < len(state.streamAcceptedIds); i++ {
+		rest = append(rest, state.streamAcceptedIds[i])
+	}
+	state.streamAcceptedIds = rest
+	var index i32 = StreamIndexFof(state, id)
+	state.streamDefs[index].streamEstablished = true
+	SessionBytesSendFon(state, FrameHeaderBytesFof(FrameTypeWindowUpdate, FrameFlagACK, id, 0))
+}

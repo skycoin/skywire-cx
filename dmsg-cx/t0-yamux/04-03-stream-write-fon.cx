@@ -1,0 +1,15 @@
+package yamux
+
+// StreamWriteFon queues bytes on a stream and sends what its window allows.
+func StreamWriteFon(state *YamuxState, id i32, bytes []ui8) {
+	var index i32 = StreamIndexFof(state, id)
+	if index < 0 {
+		return
+	}
+	var pending []ui8 = state.streamDefs[index].streamPending
+	for i := 0; i < len(bytes); i++ {
+		pending = append(pending, bytes[i])
+	}
+	state.streamDefs[index].streamPending = pending
+	StreamFlushFon(state, index)
+}

@@ -85,11 +85,11 @@ func streamAdd(id i32) (stream i32) { global streamYamuxIds, streamStates, strea
 
 // StreamRelease closes stream and frees its index, so a session that opens
 // streams for days does not grow. What still arrives on it is dropped.
-func StreamRelease(stream i32) { global streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain
+func StreamRelease(stream i32) { global sessionYamuxState, streamYamuxIds, streamStates, streamHandshakes, streamRequests, streamRaw, streamPlain
 	var handshake noise.HandshakeState
 	var req StreamRequest
-	yamux.StreamClose(streamYamuxIds[stream])
-	yamux.StreamRelease(streamYamuxIds[stream])
+	yamux.StreamCloseFon(&sessionYamuxState, streamYamuxIds[stream])
+	yamux.StreamReleaseFon(&sessionYamuxState, streamYamuxIds[stream])
 	streamStates[stream] = StreamStateFree
 	streamHandshakes[stream] = handshake
 	streamRequests[stream] = req
@@ -109,7 +109,7 @@ func StreamRemotePK(stream i32) (pk []ui8) { global streamDialed, streamRequests
 // StreamDial opens a stream to dstPK:dstPort through the session's server
 // and returns its index. The stream is requested until the response
 // arrives (Client.DialStream, Stream.writeRequest).
-func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamPortNext, streamStates, streamDialed, streamHandshakes, streamRequests, sessionLocalSK, sessionLocalPK
+func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global sessionYamuxState, streamPortNext, streamStates, streamDialed, streamHandshakes, streamRequests, sessionLocalSK, sessionLocalPK
 	var handshake noise.HandshakeState = noise.HandshakeKKInitiatorNewFof(sessionLocalSK, dstPK)
 	var message []ui8
 	var written bool
@@ -131,7 +131,7 @@ func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamPortNext, 
 	var sealed bool
 	frame, sealed = sessionObjectSeal(obj)
 
-	var id i32 = yamux.StreamOpen()
+	var id i32 = yamux.StreamOpenFon(&sessionYamuxState)
 	stream = streamAdd(id)
 	streamDialed[stream] = true
 	streamHandshakes[stream] = handshake
@@ -141,7 +141,7 @@ func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamPortNext, 
 		return
 	}
 	streamStates[stream] = StreamStateRequested
-	yamux.StreamWrite(id, frame)
+	yamux.StreamWriteFon(&sessionYamuxState, id, frame)
 }
 
 // StreamState returns the state of stream, and StreamErrCode the error
@@ -161,7 +161,7 @@ func StreamRemoteClosed(stream i32) (closed bool) { global streamRemoteClosed, s
 }
 
 // StreamWrite sends bytes on an accepted stream, in KK frames.
-func StreamWrite(stream i32, bytes []ui8) (written bool) { global streamStates, streamHandshakes, streamYamuxIds
+func StreamWrite(stream i32, bytes []ui8) (written bool) { global sessionYamuxState, streamStates, streamHandshakes, streamYamuxIds
 	if streamStates[stream] != StreamStateAccepted {
 		return
 	}
@@ -170,7 +170,7 @@ func StreamWrite(stream i32, bytes []ui8) (written bool) { global streamStates, 
 	frames, written = noise.TransportWriteFon(&handshake, bytes)
 	streamHandshakes[stream] = handshake
 	if written {
-		yamux.StreamWrite(streamYamuxIds[stream], frames)
+		yamux.StreamWriteFon(&sessionYamuxState, streamYamuxIds[stream], frames)
 	}
 }
 
@@ -181,14 +181,14 @@ func StreamRead(stream i32) (bytes []ui8) { global streamPlain
 }
 
 // StreamClose half closes stream.
-func StreamClose(stream i32) { global streamYamuxIds
-	yamux.StreamClose(streamYamuxIds[stream])
+func StreamClose(stream i32) { global sessionYamuxState, streamYamuxIds
+	yamux.StreamCloseFon(&sessionYamuxState, streamYamuxIds[stream])
 }
 
 // streamsService moves what yamux received into the streams: the request of
 // an incoming stream, the response
 // of a requested one, then the KK frames of an accepted one.
-func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRemoteClosed
+func streamsService() { global sessionYamuxState, streamYamuxIds, streamRaw, streamStates, streamRemoteClosed
 	streamsAccept()
 	for stream := 0; stream < len(streamYamuxIds); stream++ {
 		if streamStates[stream] == StreamStateFree {
@@ -196,7 +196,7 @@ func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRe
 		}
 		var id i32 = streamYamuxIds[stream]
 		var raw []ui8 = streamRaw[stream]
-		var arrived []ui8 = yamux.StreamRead(id)
+		var arrived []ui8 = yamux.StreamReadFon(&sessionYamuxState, id)
 		for i := 0; i < len(arrived); i++ {
 			raw = append(raw, arrived[i])
 		}
@@ -213,7 +213,7 @@ func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRe
 				more = streamFrameTake(stream)
 			}
 		}
-		if yamux.StreamRemoteClosed(id) {
+		if yamux.StreamRemoteClosedFof(&sessionYamuxState, id) {
 			streamRemoteClosed[stream] = true
 			if streamStates[stream] == StreamStateRequested || streamStates[stream] == StreamStateAccepting {
 				streamStates[stream] = StreamStateFailed

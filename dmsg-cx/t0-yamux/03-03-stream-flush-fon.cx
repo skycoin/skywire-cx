@@ -1,0 +1,30 @@
+package yamux
+
+// StreamFlushFon sends the pending bytes of a stream in data frames, as far as
+// the send window goes.
+func StreamFlushFon(state *YamuxState, index i32) {
+	var pending []ui8 = state.streamDefs[index].streamPending
+	var start i32
+	for start < len(pending) && state.streamDefs[index].streamSendWindow > 0 {
+		var length i32 = len(pending) - start
+		if length > FramePayloadSizeMax {
+			length = FramePayloadSizeMax
+		}
+		if length > state.streamDefs[index].streamSendWindow {
+			length = state.streamDefs[index].streamSendWindow
+		}
+		SessionBytesSendFon(state, FrameHeaderBytesFof(FrameTypeData, 0, state.streamDefs[index].streamId, length))
+		var frame []ui8
+		for i := 0; i < length; i++ {
+			frame = append(frame, pending[start+i])
+		}
+		SessionBytesSendFon(state, frame)
+		state.streamDefs[index].streamSendWindow -= length
+		start = start + length
+	}
+	var rest []ui8
+	for i := start; i < len(pending); i++ {
+		rest = append(rest, pending[i])
+	}
+	state.streamDefs[index].streamPending = rest
+}

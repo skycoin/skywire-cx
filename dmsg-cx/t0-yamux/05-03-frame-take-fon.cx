@@ -1,0 +1,55 @@
+package yamux
+
+// FrameTakeFon handles the whole frame at offset of input
+// (Session.recvLoop, handleStreamMessage, handlePing).
+func FrameTakeFon(state *YamuxState, input []ui8, offset i32) {
+	if input[offset] != 0UB {
+		state.sessionFailed = true
+		return
+	}
+	var frameType i32 = ui8.i32(input[offset+1])
+	var flags i32 = ui8.i32(input[offset+2])*256 + ui8.i32(input[offset+3])
+	var id i32 = Uint32OfBytesFof(input, offset+4)
+	var length i32 = Uint32OfBytesFof(input, offset+8)
+	if frameType == FrameTypePing {
+		if flags&FrameFlagSYN != 0 {
+			SessionBytesSendFon(state, FrameHeaderBytesFof(FrameTypePing, FrameFlagACK, 0, length))
+		} else {
+			state.sessionPingAcks = append(state.sessionPingAcks, length)
+		}
+		return
+	}
+	if frameType == FrameTypeGoAway {
+		// Ignored. A server that ends the session also closes the socket.
+		return
+	}
+	if frameType != FrameTypeData && frameType != FrameTypeWindowUpdate {
+		state.sessionFailed = true
+		return
+	}
+	var index i32 = StreamIndexFof(state, id)
+	if index < 0 {
+		if flags&FrameFlagSYN == 0 || id%2 != 0 || id == 0 {
+			// A frame of a stream that is gone, which yamux drops.
+			return
+		}
+		index = StreamAddFon(state, id)
+		state.streamAcceptedIds = append(state.streamAcceptedIds, id)
+	}
+	StreamFlagsTakeFon(state, index, flags)
+	if frameType == FrameTypeWindowUpdate {
+		state.streamDefs[index].streamSendWindow += length
+		StreamFlushFon(state, index)
+		return
+	}
+	var received []ui8 = state.streamDefs[index].streamReceived
+	if state.streamDefs[index].streamReceiveUncredited+len(received)+length > StreamWindowSize {
+		// ErrRecvWindowExceeded
+		state.sessionFailed = true
+		return
+	}
+	for i := 0; i < length; i++ {
+		received = append(received, input[offset+FrameHeaderSize+i])
+	}
+	state.streamDefs[index].streamReceived = received
+}

@@ -1,0 +1,10 @@
+package yamux
+
+// SessionPingAcknowledgedFof tells whether a ping was answered.
+func SessionPingAcknowledgedFof(state *YamuxState, pingId i32) (acknowledged bool) {
+	for i := 0; i < len(state.sessionPingAcks); i++ {
+		if state.sessionPingAcks[i] == pingId {
+			acknowledged = true
+		}
+	}
+}

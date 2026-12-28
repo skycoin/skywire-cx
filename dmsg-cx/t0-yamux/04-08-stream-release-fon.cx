@@ -1,0 +1,11 @@
+package yamux
+
+// StreamReleaseFon forgets a stream. Frames that still arrive for it are
+// dropped, and what waited for window is not sent.
+func StreamReleaseFon(state *YamuxState, id i32) {
+	var index i32 = StreamIndexFof(state, id)
+	if index >= 0 {
+		var released StreamDef
+		state.streamDefs[index] = released
+	}
+}

@@ -1,0 +1,31 @@
+package yamux
+
+// SessionInputFeedFon takes bytes that arrived and handles every whole frame
+// in them.
+func SessionInputFeedFon(state *YamuxState, bytes []ui8) {
+	var input []ui8 = state.sessionInput
+	for i := 0; i < len(bytes); i++ {
+		input = append(input, bytes[i])
+	}
+	var offset i32
+	var more bool = true
+	for more && !state.sessionFailed {
+		more = false
+		if len(input)-offset >= FrameHeaderSize {
+			var size i32 = FrameHeaderSize
+			if ui8.i32(input[offset+1]) == FrameTypeData {
+				size = FrameHeaderSize + Uint32OfBytesFof(input, offset+8)
+			}
+			if len(input)-offset >= size {
+				FrameTakeFon(state, input, offset)
+				offset = offset + size
+				more = true
+			}
+		}
+	}
+	var rest []ui8
+	for i := offset; i < len(input); i++ {
+		rest = append(rest, input[i])
+	}
+	state.sessionInput = rest
+}
