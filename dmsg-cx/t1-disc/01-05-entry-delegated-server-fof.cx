@@ -1,0 +1,10 @@
+package disc
+
+import "hexadecimal"
+
+// EntryDelegatedServerFof returns the public key of one server of the client.
+func EntryDelegatedServerFof(entry EntryDef, position i32) (pk []ui8) {
+	for i := 0; i < hexadecimal.PublicKeySize; i++ {
+		pk = append(pk, entry.entryDelegatedServers[position*hexadecimal.PublicKeySize+i])
+	}
+}

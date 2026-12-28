@@ -5,7 +5,7 @@
 // `make chat` starts it with a public dmsg server and the public discovery.
 package main
 
-import "disc"
+import "hexadecimal"
 import "dmsg"
 import "dmsglink"
 import "dmsgregistration"
@@ -22,10 +22,10 @@ func main() {
 	secretKey, keyFound = KeyFileSecretKeyFon(ArgumentTextFof(0))
 	var serverPublicKey []ui8
 	var serverKeyDecoded bool
-	serverPublicKey, serverKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(ArgumentTextFof(1)))
+	serverPublicKey, serverKeyDecoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(ArgumentTextFof(1)), hexadecimal.PublicKeySize)
 	var discoveryPublicKey []ui8
 	var discoveryKeyDecoded bool
-	discoveryPublicKey, discoveryKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(ArgumentTextFof(4)))
+	discoveryPublicKey, discoveryKeyDecoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(ArgumentTextFof(4)), hexadecimal.PublicKeySize)
 	if !keyFound || !serverKeyDecoded || !discoveryKeyDecoded {
 		printf("cannot read the key file, the server key or the discovery key\n")
 		return
@@ -46,7 +46,7 @@ func main() {
 	var localPublicKey []ui8
 	var localKeyDerived bool
 	localPublicKey, localKeyDerived = cipher.PubKeyOfSecKey(secretKey)
-	TerminalLinePrintFon(&state.terminalState, sprintf("your public key is %s", disc.HexOfBytes(localPublicKey)))
+	TerminalLinePrintFon(&state.terminalState, sprintf("your public key is %s", hexadecimal.DigitsOfBytesFof(localPublicKey)))
 	TerminalLinePrintFon(&state.terminalState, "commands: /to PUBLIC-KEY, /quit")
 	for !state.terminalState.terminalEnded {
 		var tickTimeMilliseconds i64 = dmsglink.LinkSystemUpdateFon(&state.linkState, 50)

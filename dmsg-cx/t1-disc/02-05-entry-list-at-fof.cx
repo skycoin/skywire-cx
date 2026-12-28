@@ -1,0 +1,8 @@
+package disc
+
+import "json"
+
+// EntryListAtFof reads one entry of the list EntryListParseFon parsed.
+func EntryListAtFof(documentState *json.JsonDocumentState, position i32) (entry EntryDef, decoded bool) {
+	entry, decoded = EntryOfValueFof(documentState, json.ArrayElementFof(documentState, 0, position))
+}

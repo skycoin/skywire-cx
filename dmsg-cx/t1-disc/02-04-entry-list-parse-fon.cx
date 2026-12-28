@@ -1,0 +1,13 @@
+package disc
+
+import "json"
+
+// EntryListParseFon parses the body of an available servers lookup into the
+// document and returns the number of entries.
+func EntryListParseFon(documentState *json.JsonDocumentState, body []ui8) (count i32, parsed bool) {
+	if !json.DocumentParseFon(documentState, body) || json.ValueKindFof(documentState, 0) != json.ValueKindArray {
+		return
+	}
+	count = json.ArrayLengthFof(documentState, 0)
+	parsed = true
+}

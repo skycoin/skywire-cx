@@ -1,0 +1,8 @@
+package disc
+
+import "hexadecimal"
+
+// EntryDelegatedServerCountFof returns how many servers the client is on.
+func EntryDelegatedServerCountFof(entry EntryDef) (count i32) {
+	count = len(entry.entryDelegatedServers) / hexadecimal.PublicKeySize
+}

@@ -2,7 +2,7 @@
 
 This folder ports the client side of dmsg discovery, skywire's
 `pkg/dmsg/disc`: looking up the entry of a public key and the list of
-available servers. It needs two small packages beside it.
+available servers. It needs three small packages beside it.
 
 - `dmsg-cx/t0-http` is the CX package `http`: a GET request and the
   parse of an HTTP/1.1 response with a Content-Length, chunked, or ended
@@ -10,7 +10,8 @@ available servers. It needs two small packages beside it.
   TCP or from a dmsg stream.
 - `dmsg-cx/t0-json` is the CX package `json`, which splits a JSON
   document into a table of values and looks them up.
-- `disc.cx` is the CX package `disc`: the endpoint paths and the `Entry`
+- `dmsg-cx/t0-hexadecimal` is the CX package `hexadecimal`, for keys as text.
+- This folder is the CX package `disc`: the endpoint paths and the entry
   fields a client uses.
 
 ## What dmsg does

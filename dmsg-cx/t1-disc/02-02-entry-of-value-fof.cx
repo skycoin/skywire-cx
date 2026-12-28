@@ -1,0 +1,44 @@
+package disc
+
+import "hexadecimal"
+import "json"
+
+// EntryOfValueFof reads the entry at value index of the parsed document.
+func EntryOfValueFof(documentState *json.JsonDocumentState, index i32) (entry EntryDef, decoded bool) {
+	if json.ValueKindFof(documentState, index) != json.ValueKindObject {
+		return
+	}
+	entry.entryVersion = json.ValueStringFof(documentState, json.ObjectMemberFof(documentState, index, "version"))
+	entry.entryProtocol = json.ValueStringFof(documentState, json.ObjectMemberFof(documentState, index, "protocol"))
+	var sequenceDecoded bool
+	var timestampDecoded bool
+	entry.entrySequence, sequenceDecoded = EntryIntMemberFof(documentState, index, "sequence")
+	entry.entryTimestamp, timestampDecoded = EntryIntMemberFof(documentState, index, "timestamp")
+	var staticDecoded bool
+	entry.entryPublicKey, staticDecoded = hexadecimal.BytesOfDigitsFof(json.ValueBytesFof(documentState, json.ObjectMemberFof(documentState, index, "static")), hexadecimal.PublicKeySize)
+	decoded = sequenceDecoded && timestampDecoded && staticDecoded
+
+	var client i32 = json.ObjectMemberFof(documentState, index, "client")
+	if json.ValueKindFof(documentState, client) == json.ValueKindObject {
+		var servers i32 = json.ObjectMemberFof(documentState, client, "delegated_servers")
+		var count i32 = json.ArrayLengthFof(documentState, servers)
+		for i := 0; i < count; i++ {
+			var pk []ui8
+			var pkDecoded bool
+			pk, pkDecoded = hexadecimal.BytesOfDigitsFof(json.ValueBytesFof(documentState, json.ArrayElementFof(documentState, servers, i)), hexadecimal.PublicKeySize)
+			decoded = decoded && pkDecoded
+			for j := 0; j < len(pk); j++ {
+				entry.entryDelegatedServers = append(entry.entryDelegatedServers, pk[j])
+			}
+		}
+	}
+
+	var server i32 = json.ObjectMemberFof(documentState, index, "server")
+	if json.ValueKindFof(documentState, server) == json.ValueKindObject {
+		entry.entryServerPresent = true
+		entry.entryServerAddress = json.ValueStringFof(documentState, json.ObjectMemberFof(documentState, server, "address"))
+		var sessionsDecoded bool
+		entry.entryAvailableSessions, sessionsDecoded = EntryIntMemberFof(documentState, server, "availableSessions")
+		decoded = decoded && sessionsDecoded
+	}
+}

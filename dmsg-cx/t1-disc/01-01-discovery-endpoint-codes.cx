@@ -1,0 +1,10 @@
+package disc
+
+// The endpoints of pkg/dmsg/disc/client.go Entry, PostEntry and
+// AvailableServers.
+const EntryPathPrefix str = "/dmsg-discovery/entry/"
+const EntryRegisterPath str = "/dmsg-discovery/entry/"
+const AvailableServersPath str = "/dmsg-discovery/available_servers"
+
+// EntryVersion is currentVersion of pkg/dmsg/disc/entry.go.
+const EntryVersion str = "0.0.1"

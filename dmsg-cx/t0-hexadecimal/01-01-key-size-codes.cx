@@ -1,0 +1,5 @@
+package hexadecimal
+
+// The sizes of cipher.PubKey and cipher.SecKey in bytes.
+const PublicKeySize i32 = 33
+const SecretKeySize i32 = 32

@@ -1,0 +1,14 @@
+package disc
+
+import "json"
+
+// ErrorMessageParseFof returns the message of an error body, an HTTPMessage.
+func ErrorMessageParseFof(body []ui8) (message str, parsed bool) {
+	var documentState json.JsonDocumentState
+	if !json.DocumentParseFon(&documentState, body) {
+		return
+	}
+	var member i32 = json.ObjectMemberFof(&documentState, 0, "message")
+	message = json.ValueStringFof(&documentState, member)
+	parsed = member >= 0
+}

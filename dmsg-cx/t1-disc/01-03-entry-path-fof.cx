@@ -1,0 +1,9 @@
+package disc
+
+import "hexadecimal"
+import "sys/string"
+
+// EntryPathFof is the path of the entry of pk.
+func EntryPathFof(pk []ui8) (path str) {
+	path = string.Concatenation(EntryPathPrefix, hexadecimal.DigitsOfBytesFof(pk))
+}

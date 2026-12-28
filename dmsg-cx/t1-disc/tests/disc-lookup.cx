@@ -1,7 +1,7 @@
 // The discovery lookups of a dmsg client over HTTP, run by interop.sh
 // against skywire's Go dmsg discovery:
 //
-//	cx --enable=cipher,net <json, http and disc> disc-lookup.cx ++HOST ++PORT ++PK...
+//	cx --enable=cipher,net <hexadecimal, http, json and disc> disc-lookup.cx ++HOST ++PORT ++PK...
 //
 // It looks up the entry of each PK, then the available servers, and prints
 // each result as a line the Go oracle prints the same way. With no PK it
@@ -9,6 +9,7 @@
 package main
 
 import "disc"
+import "hexadecimal"
 import "http"
 import "json"
 import "sys/net"
@@ -86,11 +87,11 @@ func valueOrDash(text str) (out str) {
 }
 
 // entryLine prints an entry as the oracle's discoveryEntryLine does.
-func entryLine(prefix str, entry disc.Entry) {
+func entryLine(prefix str, entry disc.EntryDef) {
 	var delegated str = "-"
-	var count i32 = disc.EntryDelegatedServerCount(entry)
+	var count i32 = disc.EntryDelegatedServerCountFof(entry)
 	for i := 0; i < count; i++ {
-		var pk str = disc.HexOfBytes(disc.EntryDelegatedServer(entry, i))
+		var pk str = hexadecimal.DigitsOfBytesFof(disc.EntryDelegatedServerFof(entry, i))
 		if i == 0 {
 			delegated = pk
 		} else {
@@ -98,10 +99,10 @@ func entryLine(prefix str, entry disc.Entry) {
 		}
 	}
 	var server str = "-"
-	if entry.ServerPresent {
-		server = entry.ServerAddress
+	if entry.entryServerPresent {
+		server = entry.entryServerAddress
 	}
-	printf("%s %s version=%s sequence=%d timestamp=%d protocol=%s client=%s server=%s sessions=%d\n", prefix, disc.HexOfBytes(entry.Static), entry.Version, entry.Sequence, entry.Timestamp, valueOrDash(entry.Protocol), delegated, server, entry.AvailableSessions)
+	printf("%s %s version=%s sequence=%d timestamp=%d protocol=%s client=%s server=%s sessions=%d\n", prefix, hexadecimal.DigitsOfBytesFof(entry.entryPublicKey), entry.entryVersion, entry.entrySequence, entry.entryTimestamp, valueOrDash(entry.entryProtocol), delegated, server, entry.entryAvailableSessions)
 }
 
 func main() {
@@ -112,27 +113,27 @@ func main() {
 	var body []ui8
 	var fetched bool
 	var decoded bool
-	var entry disc.Entry
+	var entry disc.EntryDef
 	for index := 2; index < os.ArgCount(); index++ {
 		var pkText []ui8 = string.BytesOfString(argumentText(index))
 		var pk []ui8
-		pk, decoded = disc.PubKeyOfHex(pkText)
-		status, body, fetched = httpGet(host, port, disc.EntryPath(pk))
+		pk, decoded = hexadecimal.BytesOfDigitsFof(pkText, hexadecimal.PublicKeySize)
+		status, body, fetched = httpGet(host, port, disc.EntryPathFof(pk))
 		if !fetched {
-			printf("lookup of %s failed\n", disc.HexOfBytes(pk))
+			printf("lookup of %s failed\n", hexadecimal.DigitsOfBytesFof(pk))
 			failures = failures + 1
 		} else if status == 200 {
-			entry, decoded = disc.EntryParse(body)
+			entry, decoded = disc.EntryParseFof(body)
 			if decoded {
 				entryLine("lookup", entry)
 			} else {
-				printf("entry of %s did not decode\n", disc.HexOfBytes(pk))
+				printf("entry of %s did not decode\n", hexadecimal.DigitsOfBytesFof(pk))
 				failures = failures + 1
 			}
 		} else {
 			var message str
-			message, decoded = disc.ErrorMessageParse(body)
-			printf("error %s %s\n", disc.HexOfBytes(pk), message)
+			message, decoded = disc.ErrorMessageParseFof(body)
+			printf("error %s %s\n", hexadecimal.DigitsOfBytesFof(pk), message)
 		}
 	}
 
@@ -142,19 +143,19 @@ func main() {
 		failures = failures + 1
 	} else if status != 200 {
 		var message str
-		message, decoded = disc.ErrorMessageParse(body)
+		message, decoded = disc.ErrorMessageParseFof(body)
 		printf("servers available: status %d %s\n", status, message)
 		failures = failures + 1
 	} else {
 		var count i32
 		var documentState json.JsonDocumentState
-		count, decoded = disc.EntryListParse(&documentState, body)
+		count, decoded = disc.EntryListParseFon(&documentState, body)
 		if !decoded {
 			printf("available servers did not decode\n")
 			failures = failures + 1
 		}
 		for i := 0; i < count; i++ {
-			entry, decoded = disc.EntryListAt(&documentState, i)
+			entry, decoded = disc.EntryListAtFof(&documentState, i)
 			if decoded {
 				entryLine("available", entry)
 			} else {

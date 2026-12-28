@@ -1,0 +1,15 @@
+package disc
+
+import "sys/cipher"
+import "sys/string"
+
+// EntryClientSignFof returns the JSON body that registers entry, signed with
+// the secret key of its public key (Entry.Sign).
+func EntryClientSignFof(entry EntryDef, sk []ui8) (body []ui8, signed bool) {
+	var signature []ui8
+	var signedText []ui8 = string.BytesOfString(EntryClientJsonFof(entry, []ui8{}))
+	signature, signed = cipher.SignatureSign(cipher.Sha256OfBytes(signedText), sk)
+	if signed {
+		body = string.BytesOfString(EntryClientJsonFof(entry, signature))
+	}
+}

@@ -10,6 +10,7 @@
 package main
 
 import "disc"
+import "hexadecimal"
 import "dmsg"
 import "http"
 import "json"
@@ -61,20 +62,20 @@ func connectionFlush() { global connectionHandle, connectionPending, socketBuffe
 func bodyPrint(path str, body []ui8) {
 	var count i32
 	var parsed bool
-	var entry disc.Entry
+	var entry disc.EntryDef
 	if string.EqualityByByteValue(path, disc.AvailableServersPath) {
 		var documentState json.JsonDocumentState
-		count, parsed = disc.EntryListParse(&documentState, body)
+		count, parsed = disc.EntryListParseFon(&documentState, body)
 		printf("available servers: %d\n", count)
 		for i := 0; i < count; i++ {
-			entry, parsed = disc.EntryListAt(&documentState, i)
-			printf("server %s %s sessions %d\n", disc.HexOfBytes(entry.Static), entry.ServerAddress, entry.AvailableSessions)
+			entry, parsed = disc.EntryListAtFof(&documentState, i)
+			printf("server %s %s sessions %d\n", hexadecimal.DigitsOfBytesFof(entry.entryPublicKey), entry.entryServerAddress, entry.entryAvailableSessions)
 		}
 		return
 	}
 	if string.ByteIndexOfFirstSubstring(path, disc.EntryPathPrefix) == 0 {
-		entry, parsed = disc.EntryParse(body)
-		printf("entry %s sequence %d servers %d address %s\n", disc.HexOfBytes(entry.Static), entry.Sequence, disc.EntryDelegatedServerCount(entry), entry.ServerAddress)
+		entry, parsed = disc.EntryParseFof(body)
+		printf("entry %s sequence %d servers %d address %s\n", hexadecimal.DigitsOfBytesFof(entry.entryPublicKey), entry.entrySequence, disc.EntryDelegatedServerCountFof(entry), entry.entryServerAddress)
 		return
 	}
 	var shown []ui8
@@ -87,18 +88,18 @@ func bodyPrint(path str, body []ui8) {
 func main() { global connectionHandle, socketBuffer
 	var decoded bool
 	var serverPK []ui8
-	serverPK, decoded = disc.PubKeyOfHex(string.BytesOfString(argumentText(0)))
+	serverPK, decoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(argumentText(0)), hexadecimal.PublicKeySize)
 	var serverHost str = argumentText(1)
 	var serverPort i32 = string.ParseDecimalI32(argumentText(2))
 	var dstPK []ui8
-	dstPK, decoded = disc.PubKeyOfHex(string.BytesOfString(argumentText(3)))
+	dstPK, decoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(argumentText(3)), hexadecimal.PublicKeySize)
 	var dstPort i32 = string.ParseDecimalI32(argumentText(4))
 	var path str = argumentText(5)
 
 	var localPK []ui8
 	var localSK []ui8
 	localPK, localSK = cipher.KeyPairGenerate()
-	printf("client %s dials server %s at %s:%d\n", disc.HexOfBytes(localPK), disc.HexOfBytes(serverPK), serverHost, serverPort)
+	printf("client %s dials server %s at %s:%d\n", hexadecimal.DigitsOfBytesFof(localPK), hexadecimal.DigitsOfBytesFof(serverPK), serverHost, serverPort)
 	dmsg.SessionClientStart(localSK, serverPK)
 	connectionHandle = net.TCPDial(serverHost, serverPort)
 
@@ -146,7 +147,7 @@ func main() { global connectionHandle, socketBuffer
 			var state i32 = dmsg.StreamState(stream)
 			if state == dmsg.StreamStateAccepted {
 				if !requested {
-					printf("stream accepted by %s\n", disc.HexOfBytes(dstPK))
+					printf("stream accepted by %s\n", hexadecimal.DigitsOfBytesFof(dstPK))
 					var written bool = dmsg.StreamWrite(stream, http.RequestGetFof("dmsg", path))
 					requested = true
 				}

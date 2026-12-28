@@ -8,7 +8,7 @@
 // key nobody has.
 package main
 
-import "disc"
+import "hexadecimal"
 import "dmsg"
 import "dmsglink"
 import "dmsgregistration"
@@ -36,7 +36,7 @@ func ArgumentTextFof(argumentIndex i32) (argumentText str) {
 
 func ArgumentPublicKeyFof(argumentIndex i32) (publicKey []ui8) {
 	var publicKeyDecoded bool
-	publicKey, publicKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(ArgumentTextFof(argumentIndex)))
+	publicKey, publicKeyDecoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(ArgumentTextFof(argumentIndex)), hexadecimal.PublicKeySize)
 	test(publicKeyDecoded, true, "an argument is a public key")
 }
 
@@ -97,7 +97,7 @@ func main() {
 	var echoPublicKey []ui8 = ArgumentPublicKeyFof(4)
 	var callerPublicKey []ui8 = ArgumentPublicKeyFof(5)
 	dmsg.StreamListen(skychatdirect.SkychatPort)
-	printf("cx key %s on the server %s\n", disc.HexOfBytes(publicKey), ArgumentTextFof(0))
+	printf("cx key %s on the server %s\n", hexadecimal.DigitsOfBytesFof(publicKey), ArgumentTextFof(0))
 
 	RegistrationWaitFon(&state)
 	printf("registered\n")

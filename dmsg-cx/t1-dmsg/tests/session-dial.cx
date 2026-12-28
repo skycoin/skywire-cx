@@ -9,6 +9,7 @@
 package main
 
 import "disc"
+import "hexadecimal"
 import "dmsg"
 import "http"
 import "sys/net"
@@ -105,13 +106,13 @@ func httpGet(host str, port i32, path str) (status i32, body []ui8, fetched bool
 }
 
 // entryLookup returns the discovery entry of pk.
-func entryLookup(host str, port i32, pk []ui8) (entry disc.Entry, found bool) {
+func entryLookup(host str, port i32, pk []ui8) (entry disc.EntryDef, found bool) {
 	var status i32
 	var body []ui8
 	var fetched bool
-	status, body, fetched = httpGet(host, port, disc.EntryPath(pk))
+	status, body, fetched = httpGet(host, port, disc.EntryPathFof(pk))
 	if fetched && status == 200 {
-		entry, found = disc.EntryParse(body)
+		entry, found = disc.EntryParseFof(body)
 	}
 }
 
@@ -206,29 +207,29 @@ func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed
 	var localSK []ui8 = bytesOfHex(argumentText(2))
 	var peerPK []ui8
 	var decoded bool
-	peerPK, decoded = disc.PubKeyOfHex(string.BytesOfString(argumentText(3)))
+	peerPK, decoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(argumentText(3)), hexadecimal.PublicKeySize)
 	var peerPort i32 = string.ParseDecimalI32(argumentText(4))
 
-	var peer disc.Entry
+	var peer disc.EntryDef
 	var found bool
 	peer, found = entryLookup(discoveryHost, discoveryPort, peerPK)
-	if !found || disc.EntryDelegatedServerCount(peer) == 0 {
+	if !found || disc.EntryDelegatedServerCountFof(peer) == 0 {
 		printf("the peer has no entry with a server\n")
 		test(found, true, "the peer was found")
 		return
 	}
-	var serverPK []ui8 = disc.EntryDelegatedServer(peer, 0)
-	var server disc.Entry
+	var serverPK []ui8 = disc.EntryDelegatedServerFof(peer, 0)
+	var server disc.EntryDef
 	server, found = entryLookup(discoveryHost, discoveryPort, serverPK)
-	if !found || !server.ServerPresent {
+	if !found || !server.entryServerPresent {
 		printf("the server has no entry\n")
 		test(found, true, "the server was found")
 		return
 	}
-	var colon i32 = string.ByteIndexOfLastSubstring(server.ServerAddress, ":")
-	var serverHost str = string.SubstringByByteRange(server.ServerAddress, 0, colon)
-	var serverPort i32 = string.ParseDecimalI32(string.SubstringByByteRange(server.ServerAddress, colon+1, string.ByteLength(server.ServerAddress)))
-	printf("peer %s is on server %s at %s\n", disc.HexOfBytes(peerPK), disc.HexOfBytes(serverPK), server.ServerAddress)
+	var colon i32 = string.ByteIndexOfLastSubstring(server.entryServerAddress, ":")
+	var serverHost str = string.SubstringByByteRange(server.entryServerAddress, 0, colon)
+	var serverPort i32 = string.ParseDecimalI32(string.SubstringByByteRange(server.entryServerAddress, colon+1, string.ByteLength(server.entryServerAddress)))
+	printf("peer %s is on server %s at %s\n", hexadecimal.DigitsOfBytesFof(peerPK), hexadecimal.DigitsOfBytesFof(serverPK), server.entryServerAddress)
 
 	dmsg.SessionClientStart(localSK, serverPK)
 	connectionHandle = net.TCPDial(serverHost, serverPort)
@@ -261,7 +262,7 @@ func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed
 			runFailed = true
 		}
 		if echoStream >= 0 && echoIndex < 0 && dmsg.StreamState(echoStream) == dmsg.StreamStateAccepted {
-			printf("stream accepted by %s\n", disc.HexOfBytes(peerPK))
+			printf("stream accepted by %s\n", hexadecimal.DigitsOfBytesFof(peerPK))
 			echoIndex = 0
 			var written bool = dmsg.StreamWrite(echoStream, echoPayload(0))
 		}

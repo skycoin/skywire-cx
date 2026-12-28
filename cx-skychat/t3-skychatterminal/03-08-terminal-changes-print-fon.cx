@@ -1,6 +1,6 @@
 package main
 
-import "disc"
+import "hexadecimal"
 import "dmsglink"
 import "skychatdirect"
 
@@ -31,7 +31,7 @@ func TerminalChangesPrintFon(state *SkychatTerminalState) {
 		if messageNumber >= state.terminalState.terminalShownMessageCount {
 			state.terminalState.terminalShownStatusCodes[messageIndex] = skychatdirect.MessageStatusWaiting
 			if statusCode == skychatdirect.MessageStatusArrived {
-				TerminalLinePrintFon(&state.terminalState, sprintf("%s: %s", disc.HexOfBytes(state.skychatDirectState.messageDefs[messageIndex].messagePeerPublicKey), ShownTextFof(state.skychatDirectState.messageDefs[messageIndex].messageBodyText)))
+				TerminalLinePrintFon(&state.terminalState, sprintf("%s: %s", hexadecimal.DigitsOfBytesFof(state.skychatDirectState.messageDefs[messageIndex].messagePeerPublicKey), ShownTextFof(state.skychatDirectState.messageDefs[messageIndex].messageBodyText)))
 			} else {
 				TerminalLinePrintFon(&state.terminalState, sprintf("me [%d]: %s", messageNumber, ShownTextFof(state.skychatDirectState.messageDefs[messageIndex].messageBodyText)))
 			}
