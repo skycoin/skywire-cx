@@ -1,0 +1,13 @@
+package noise
+
+// SymmetricDhMixFon mixes the DH of secKey and pubKey into the key.
+func SymmetricDhMixFon(state *HandshakeState, secKey []ui8, pubKey []ui8) {
+	var output []ui8
+	var derived bool
+	output, derived = DhSecp256k1Fof(secKey, pubKey)
+	if !derived {
+		state.handshakeFailed = true
+		return
+	}
+	SymmetricKeyMixFon(state, output)
+}

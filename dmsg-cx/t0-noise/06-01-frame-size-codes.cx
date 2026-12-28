@@ -1,0 +1,9 @@
+package noise
+
+// RawFrameLengthMax is maxFrameSize 4096 of pkg/dmsg/noise/read_writer.go
+// without the 2 byte prefix.
+const RawFrameLengthMax i32 = 4094
+
+// TransportPayloadMax is maxFrameSize without the prefix, the 8 byte nonce
+// and the 16 byte tag.
+const TransportPayloadMax i32 = 4070

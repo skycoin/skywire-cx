@@ -1,0 +1,37 @@
+package noise
+
+// HandshakeKKMessageReadFon reads the message the other side wrote.
+func HandshakeKKMessageReadFon(state *HandshakeState, message []ui8) (read bool) {
+	if len(message) < 33+16 {
+		state.handshakeFailed = true
+		return
+	}
+	state.remoteEphemeralPublicKey = BytesRangeFof(message, 0, 33)
+	SymmetricHashMixFon(state, state.remoteEphemeralPublicKey)
+	if state.handshakeMessageIndex == 0 {
+		// e, es, ss as the responder
+		SymmetricDhMixFon(state, state.localStaticSecretKey, state.remoteEphemeralPublicKey)
+		SymmetricDhMixFon(state, state.localStaticSecretKey, state.remoteStaticPublicKey)
+	} else {
+		// e, ee, se as the initiator
+		SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteEphemeralPublicKey)
+		SymmetricDhMixFon(state, state.localStaticSecretKey, state.remoteEphemeralPublicKey)
+	}
+	if state.handshakeFailed {
+		return
+	}
+	var payload []ui8 = SymmetricDecryptAndHashFon(state, BytesRangeFof(message, 33, len(message)-33))
+	if state.handshakeFailed {
+		return
+	}
+	if state.handshakeMessageIndex == 0 {
+		HandshakeMlkemAcceptFon(state, payload)
+	} else {
+		HandshakeMlkemFinishFon(state, payload)
+	}
+	state.handshakeMessageIndex = state.handshakeMessageIndex + 1
+	if HandshakeFinishedFof(state) {
+		HandshakeSplitFon(state)
+	}
+	read = !state.handshakeFailed
+}

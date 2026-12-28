@@ -1,0 +1,30 @@
+package noise
+
+import "sys/string"
+
+// HandshakeSplitFon derives the transport keys after the last message and
+// adds the ML-KEM secret (noise.go MakeHandshakeMessage, applyHybrid).
+func HandshakeSplitFon(state *HandshakeState) {
+	if len(state.mlkemSharedKey) != 32 {
+		// noise.go errClassicalOnly: a handshake without the hybrid is refused.
+		state.handshakeFailed = true
+		return
+	}
+	var first []ui8
+	var second []ui8
+	first, second = HkdfNoiseFof(state.symmetricChainingKey, []ui8{})
+	state.channelBinding = BytesCopyFof(state.symmetricHash)
+	var info []ui8 = string.BytesOfString("skywire-pq-hybrid-v1")
+	var lastWriterKey []ui8 = HkdfSha256KeyFof(BytesConcatenationFof(second, state.mlkemSharedKey), state.channelBinding, info)
+	var lastReaderKey []ui8 = HkdfSha256KeyFof(BytesConcatenationFof(first, state.mlkemSharedKey), state.channelBinding, info)
+	// The last writer is the XK initiator and the KK responder.
+	if state.handshakeInitiator != state.handshakePatternKK {
+		state.transportSendKey = lastWriterKey
+		state.transportReceiveKey = lastReaderKey
+	} else {
+		state.transportSendKey = lastReaderKey
+		state.transportReceiveKey = lastWriterKey
+	}
+	state.transportSendNonce = 0UL
+	state.transportReceiveNonce = 0UL
+}

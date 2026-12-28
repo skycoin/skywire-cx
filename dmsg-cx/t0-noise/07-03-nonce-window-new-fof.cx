@@ -1,0 +1,8 @@
+package noise
+
+// NonceWindowNewFof returns an empty window.
+func NonceWindowNewFof() (window NonceWindow) {
+	for i := 0UL; i < NonceWindowSize/64UL; i++ {
+		window.nonceBitmap = append(window.nonceBitmap, 0UL)
+	}
+}

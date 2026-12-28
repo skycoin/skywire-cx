@@ -1,0 +1,12 @@
+package noise
+
+// SymmetricKeyMixFon is MixKey of the Noise specification, section 5.2.
+func SymmetricKeyMixFon(state *HandshakeState, input []ui8) {
+	var chainingKey []ui8
+	var cipherKey []ui8
+	chainingKey, cipherKey = HkdfNoiseFof(state.symmetricChainingKey, input)
+	state.symmetricChainingKey = chainingKey
+	state.symmetricCipherKey = cipherKey
+	state.symmetricCipherNonce = 0UL
+	state.symmetricCipherKeyed = true
+}

@@ -1,0 +1,18 @@
+package noise
+
+import "sys/cipher"
+
+// TransportOpenNonceWindowFon opens a frame that may arrive out of order. The
+// nonce is recorded before the tag is checked, as DecryptWithNonceWindow does.
+func TransportOpenNonceWindowFon(state *HandshakeState, window *NonceWindow, body []ui8) (payload []ui8, opened bool) {
+	if !HandshakeFinishedFof(state) || state.handshakeFailed || len(body) < 8 {
+		return
+	}
+	if !NonceWindowCheckFon(window, Uint64OfBytesBigEndianFof(body, 0)) {
+		return
+	}
+	if len(body) < 8+16 {
+		return
+	}
+	payload, opened = cipher.ChaCha20Poly1305Open(state.transportReceiveKey, ChachaNonceOfCounterFof(Uint64OfBytesBigEndianFof(body, 0)), []ui8{}, BytesRangeFof(body, 8, len(body)-8))
+}

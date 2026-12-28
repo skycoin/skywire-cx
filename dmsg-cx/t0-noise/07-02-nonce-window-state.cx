@@ -1,0 +1,8 @@
+package noise
+
+// NonceWindow is the replay window of dmsg for frames that arrive out of
+// order. nonceBitmap has one bit per nonce modulo NonceWindowSize.
+type NonceWindow struct {
+	nonceMax    ui64
+	nonceBitmap []ui64
+}

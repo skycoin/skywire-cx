@@ -1,0 +1,22 @@
+package noise
+
+import "sys/cipher"
+
+// HandshakeMlkemAcceptFon encapsulates to the initiator's key. dmsg refuses a
+// handshake without the hybrid (pqHandlePeerPayload).
+func HandshakeMlkemAcceptFon(state *HandshakeState, encapsulationKey []ui8) {
+	var encapsulated bool
+	if len(encapsulationKey) != 1184 {
+		state.handshakeFailed = true
+		return
+	}
+	state.mlkemEncapsulationKey = BytesCopyFof(encapsulationKey)
+	if len(state.mlkemRandom) == 0 {
+		state.mlkemSharedKey, state.mlkemCiphertext, encapsulated = cipher.MlKem768Encapsulate(encapsulationKey)
+	} else {
+		state.mlkemSharedKey, state.mlkemCiphertext, encapsulated = cipher.MlKem768EncapsulateDerandomized(encapsulationKey, state.mlkemRandom)
+	}
+	if !encapsulated {
+		state.handshakeFailed = true
+	}
+}

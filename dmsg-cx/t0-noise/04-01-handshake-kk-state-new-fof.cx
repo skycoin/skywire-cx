@@ -1,0 +1,28 @@
+package noise
+
+import "sys/cipher"
+import "sys/string"
+
+// HandshakeKKStateNewFof mixes in the name, the empty prologue and the
+// pre-messages -> s and <- s.
+func HandshakeKKStateNewFof(initiator bool, localStaticSK []ui8, remoteStaticPK []ui8) (state HandshakeState) {
+	state.handshakeInitiator = initiator
+	state.handshakePatternKK = true
+	state.localStaticSecretKey = BytesCopyFof(localStaticSK)
+	var derived bool
+	state.localStaticPublicKey, derived = cipher.PubKeyOfSecKey(localStaticSK)
+	if !derived || len(remoteStaticPK) != 33 {
+		state.handshakeFailed = true
+	}
+	state.remoteStaticPublicKey = BytesCopyFof(remoteStaticPK)
+	state.symmetricHash = cipher.Sha256OfBytes(string.BytesOfString("Noise_KK_Secp256k1_ChaChaPoly_SHA256"))
+	state.symmetricChainingKey = BytesCopyFof(state.symmetricHash)
+	SymmetricHashMixFon(&state, []ui8{})
+	if initiator {
+		SymmetricHashMixFon(&state, state.localStaticPublicKey)
+		SymmetricHashMixFon(&state, remoteStaticPK)
+	} else {
+		SymmetricHashMixFon(&state, remoteStaticPK)
+		SymmetricHashMixFon(&state, state.localStaticPublicKey)
+	}
+}

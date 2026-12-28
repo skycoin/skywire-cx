@@ -1,0 +1,8 @@
+package noise
+
+// RawFrameWrapFof puts the length before body, 2 bytes big endian. Handshake
+// messages travel this way (read_writer.go WriteRawFrame).
+func RawFrameWrapFof(body []ui8) (frame []ui8) {
+	var length i32 = len(body)
+	frame = BytesConcatenationFof([]ui8{i32.ui8(length / 256), i32.ui8(length % 256)}, body)
+}

@@ -1,0 +1,18 @@
+package noise
+
+import "sys/cipher"
+
+// TransportSealFon returns one frame of at most TransportPayloadMax bytes. The
+// first nonce is 1 (noise.go encryptAppend).
+func TransportSealFon(state *HandshakeState, payload []ui8) (frame []ui8, sealed bool) {
+	if !HandshakeFinishedFof(state) || state.handshakeFailed || len(payload) > TransportPayloadMax {
+		return
+	}
+	state.transportSendNonce = state.transportSendNonce + 1UL
+	var ciphertext []ui8
+	ciphertext, sealed = cipher.ChaCha20Poly1305Seal(state.transportSendKey, ChachaNonceOfCounterFof(state.transportSendNonce), []ui8{}, payload)
+	if !sealed {
+		return
+	}
+	frame = RawFrameWrapFof(BytesConcatenationFof(BytesOfUint64BigEndianFof(state.transportSendNonce), ciphertext))
+}

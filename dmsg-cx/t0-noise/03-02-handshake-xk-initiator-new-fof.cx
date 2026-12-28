@@ -1,0 +1,8 @@
+package noise
+
+// HandshakeXKInitiatorNewFof starts an initiator that knows the responder's
+// static key, as a dmsg client that dials a server.
+func HandshakeXKInitiatorNewFof(localStaticSK []ui8, remoteStaticPK []ui8) (state HandshakeState) {
+	state = HandshakeXKStateNewFof(true, localStaticSK, remoteStaticPK)
+	state.remoteStaticPublicKey = BytesCopyFof(remoteStaticPK)
+}

@@ -1,0 +1,10 @@
+package noise
+
+// HandshakeFinishedFof tells whether all messages of the pattern went through.
+func HandshakeFinishedFof(state *HandshakeState) (finished bool) {
+	var count i32 = HandshakeXKMessageCount
+	if state.handshakePatternKK {
+		count = HandshakeKKMessageCount
+	}
+	finished = state.handshakeMessageIndex == count
+}

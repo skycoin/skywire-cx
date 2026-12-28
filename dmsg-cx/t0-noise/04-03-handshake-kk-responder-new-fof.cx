@@ -1,0 +1,6 @@
+package noise
+
+// HandshakeKKResponderNewFof starts the side that answers a stream request.
+func HandshakeKKResponderNewFof(localStaticSK []ui8, remoteStaticPK []ui8) (state HandshakeState) {
+	state = HandshakeKKStateNewFof(false, localStaticSK, remoteStaticPK)
+}

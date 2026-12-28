@@ -1,0 +1,21 @@
+package noise
+
+import "sys/cipher"
+
+// SymmetricEncryptAndHashFon is EncryptAndHash of the Noise specification,
+// section 5.2.
+func SymmetricEncryptAndHashFon(state *HandshakeState, plaintext []ui8) (ciphertext []ui8) {
+	if !state.symmetricCipherKeyed {
+		ciphertext = BytesCopyFof(plaintext)
+		SymmetricHashMixFon(state, plaintext)
+		return
+	}
+	var sealed bool
+	ciphertext, sealed = cipher.ChaCha20Poly1305Seal(state.symmetricCipherKey, ChachaNonceOfCounterFof(state.symmetricCipherNonce), state.symmetricHash, plaintext)
+	if !sealed {
+		state.handshakeFailed = true
+		return
+	}
+	state.symmetricCipherNonce = state.symmetricCipherNonce + 1UL
+	SymmetricHashMixFon(state, ciphertext)
+}

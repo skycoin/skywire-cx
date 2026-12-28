@@ -1,0 +1,38 @@
+package noise
+
+// HandshakeState is one side of a handshake and then of the transport. No
+// slice in it is appended to, so copies of the state may share them.
+type HandshakeState struct {
+	handshakeInitiator    bool
+	handshakePatternKK    bool
+	handshakeMessageIndex i32
+	handshakeFailed       bool
+
+	localStaticPublicKey     []ui8
+	localStaticSecretKey     []ui8
+	localEphemeralPublicKey  []ui8
+	localEphemeralSecretKey  []ui8
+	remoteStaticPublicKey    []ui8
+	remoteEphemeralPublicKey []ui8
+
+	// The symmetric state of the Noise specification, section 5.2.
+	symmetricChainingKey []ui8
+	symmetricHash        []ui8
+	symmetricCipherKey   []ui8
+	symmetricCipherNonce ui64
+	symmetricCipherKeyed bool
+
+	// The seed and the random bytes are empty in a real handshake, which
+	// then makes random ones.
+	mlkemSeed             []ui8
+	mlkemRandom           []ui8
+	mlkemEncapsulationKey []ui8
+	mlkemCiphertext       []ui8
+	mlkemSharedKey        []ui8
+
+	channelBinding        []ui8
+	transportSendKey      []ui8
+	transportReceiveKey   []ui8
+	transportSendNonce    ui64
+	transportReceiveNonce ui64
+}

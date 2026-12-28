@@ -1,0 +1,13 @@
+package noise
+
+import "sys/cipher"
+
+// DhSecp256k1Fof returns 33 bytes, as DHLen of dmsg is 33. The last one is 0
+// (pkg/dmsg/noise/dh.go ecdh).
+func DhSecp256k1Fof(secKey []ui8, pubKey []ui8) (output []ui8, derived bool) {
+	var secret []ui8
+	secret, derived = cipher.EcdhSharedSecret(pubKey, secKey)
+	if derived {
+		output = BytesConcatenationFof(secret, []ui8{0UB})
+	}
+}

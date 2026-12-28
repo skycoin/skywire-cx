@@ -1,0 +1,10 @@
+package noise
+
+// HandshakeWriterTurnFof tells whether the next message is ours to write.
+func HandshakeWriterTurnFof(state *HandshakeState) (writer bool) {
+	if HandshakeFinishedFof(state) || state.handshakeFailed {
+		return
+	}
+	var even bool = state.handshakeMessageIndex%2 == 0
+	writer = even == state.handshakeInitiator
+}

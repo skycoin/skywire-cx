@@ -1,0 +1,19 @@
+package noise
+
+// RawFrameNextFof returns the first whole frame of stream. consumed is 0 while
+// it is incomplete and -1 for a length dmsg refuses (ReadRawFrame).
+func RawFrameNextFof(stream []ui8) (body []ui8, consumed i32) {
+	if len(stream) < 2 {
+		return
+	}
+	var length i32 = ui8.i32(stream[0])*256 + ui8.i32(stream[1])
+	if length > RawFrameLengthMax {
+		consumed = -1
+		return
+	}
+	if len(stream) < 2+length {
+		return
+	}
+	body = BytesRangeFof(stream, 2, length)
+	consumed = 2 + length
+}

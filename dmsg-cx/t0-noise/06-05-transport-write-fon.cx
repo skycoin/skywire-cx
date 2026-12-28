@@ -1,0 +1,18 @@
+package noise
+
+// TransportWriteFon returns the frames of a payload of any length, cut as
+// ReadWriter.Write cuts it.
+func TransportWriteFon(state *HandshakeState, payload []ui8) (frames []ui8, sealed bool) {
+	var start i32
+	sealed = true
+	for start < len(payload) && sealed {
+		var length i32 = len(payload) - start
+		if length > TransportPayloadMax {
+			length = TransportPayloadMax
+		}
+		var frame []ui8
+		frame, sealed = TransportSealFon(state, BytesRangeFof(payload, start, length))
+		frames = BytesConcatenationFof(frames, frame)
+		start = start + length
+	}
+}

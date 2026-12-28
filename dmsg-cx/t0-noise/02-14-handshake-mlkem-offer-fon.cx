@@ -1,0 +1,18 @@
+package noise
+
+import "sys/cipher"
+
+// HandshakeMlkemOfferFon returns the initiator's encapsulation key, the
+// payload of message 1 (noise.go pqOfferPayload).
+func HandshakeMlkemOfferFon(state *HandshakeState) (encapsulationKey []ui8) {
+	var derived bool
+	if len(state.mlkemSeed) == 0 {
+		state.mlkemEncapsulationKey, state.mlkemSeed = cipher.MlKem768KeyPairGenerate()
+	} else {
+		state.mlkemEncapsulationKey, derived = cipher.MlKem768EncapsulationKeyOfSeed(state.mlkemSeed)
+		if !derived {
+			state.handshakeFailed = true
+		}
+	}
+	encapsulationKey = state.mlkemEncapsulationKey
+}

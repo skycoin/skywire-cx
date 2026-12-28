@@ -1,0 +1,13 @@
+package noise
+
+import "sys/cipher"
+
+// HandshakeEphemeralSetFon fixes the ephemeral key, for test vectors only.
+func HandshakeEphemeralSetFon(state *HandshakeState, secKey []ui8) {
+	var derived bool
+	state.localEphemeralSecretKey = BytesCopyFof(secKey)
+	state.localEphemeralPublicKey, derived = cipher.PubKeyOfSecKey(secKey)
+	if !derived {
+		state.handshakeFailed = true
+	}
+}
