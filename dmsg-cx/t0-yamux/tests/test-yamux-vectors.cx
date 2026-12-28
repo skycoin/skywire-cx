@@ -2,7 +2,7 @@
 // wrote in the same exchange, and reads the bytes the Go server wrote. Run
 // from the repository root:
 //
-//	cx dmsg-cx/yamux/yamux.cx dmsg-cx/dmsg/tests/dmsg-vectors.cx dmsg-cx/yamux/tests/test-yamux-vectors.cx
+//	cx dmsg-cx/t0-yamux/*.cx dmsg-cx/t1-dmsg/tests/dmsg-vectors.cx dmsg-cx/t0-yamux/tests/test-yamux-vectors.cx
 package main
 
 import "dmsgvectors"

@@ -3,7 +3,7 @@
 // objects, checks their signatures, and prints signed objects of its own
 // for the oracle's verify command. Run from the repository root:
 //
-//	cx --enable=cipher dmsg-cx/gob/gob.cx dmsg-cx/dmsg/objects.cx dmsg-cx/dmsg/tests/dmsg-vectors.cx dmsg-cx/dmsg/tests/test-dmsg-objects.cx
+//	cx --enable=cipher,clock <gob, noise, yamux and dmsg> dmsg-cx/t1-dmsg/tests/dmsg-vectors.cx dmsg-cx/t1-dmsg/tests/test-dmsg-objects.cx
 package main
 
 import "dmsg"

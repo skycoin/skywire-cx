@@ -18,19 +18,19 @@ noise layer, then frames and the client session, then discovery. Milestone
 
 | Part | Status | Folder |
 | --- | --- | --- |
-| Noise handshakes (XK for the session, KK for each stream, secp256k1, ChaCha20-Poly1305, SHA-256, ML-KEM-768 hybrid) | ported, byte identical | `dmsg-cx/noise` |
-| Noise transport frames (length prefix, nonce, AEAD) | ported, byte identical | `dmsg-cx/noise` |
-| Nonce window for out of order frames (`DecryptWithNonceWindow`) | ported, same accept and refuse decisions | `dmsg-cx/noise` |
-| Signed objects (stream request and response, gob, signatures) | ported, byte identical | `dmsg-cx/dmsg`, `dmsg-cx/gob` |
-| Stream multiplexing (yamux, client side; dmsg servers never offer smux) | ported, byte identical | `dmsg-cx/yamux` |
-| Discovery client (entry and server list lookups over HTTP) | ported, reads what Go reads | `dmsg-cx/disc`, `dmsg-cx/http`, `dmsg-cx/json` |
-| Client session (TCP, XK, yamux, stream request and response, KK data) | works against Go | `dmsg-cx/dmsg` |
-| Streams other clients dial (listen on a port, accept, refuse) | works against Go | `dmsg-cx/dmsg` |
-| Registration of a client in discovery, over dmsg, renewed each 20 minutes | works against Go | `dmsg-cx/registration`, `dmsg-cx/disc` |
+| Noise handshakes (XK for the session, KK for each stream, secp256k1, ChaCha20-Poly1305, SHA-256, ML-KEM-768 hybrid) | ported, byte identical | `dmsg-cx/t0-noise` |
+| Noise transport frames (length prefix, nonce, AEAD) | ported, byte identical | `dmsg-cx/t0-noise` |
+| Nonce window for out of order frames (`DecryptWithNonceWindow`) | ported, same accept and refuse decisions | `dmsg-cx/t0-noise` |
+| Signed objects (stream request and response, gob, signatures) | ported, byte identical | `dmsg-cx/t1-dmsg`, `dmsg-cx/t0-gob` |
+| Stream multiplexing (yamux, client side; dmsg servers never offer smux) | ported, byte identical | `dmsg-cx/t0-yamux` |
+| Discovery client (entry and server list lookups over HTTP) | ported, reads what Go reads | `dmsg-cx/t1-disc`, `dmsg-cx/t0-http`, `dmsg-cx/t0-json` |
+| Client session (TCP, XK, yamux, stream request and response, KK data) | works against Go | `dmsg-cx/t1-dmsg` |
+| Streams other clients dial (listen on a port, accept, refuse) | works against Go | `dmsg-cx/t1-dmsg` |
+| Registration of a client in discovery, over dmsg, renewed each 20 minutes | works against Go | `dmsg-cx/t2-registration`, `dmsg-cx/t1-disc` |
 
 The noise parameters dmsg uses are listed in
-[dmsg-cx/noise/README.md](dmsg-cx/noise/README.md). The signed objects are described in
-[dmsg-cx/dmsg/README.md](dmsg-cx/dmsg/README.md).
+[dmsg-cx/t0-noise/README.md](dmsg-cx/t0-noise/README.md). The signed objects are described in
+[dmsg-cx/t1-dmsg/README.md](dmsg-cx/t1-dmsg/README.md).
 
 ### Milestone 1
 
@@ -63,7 +63,7 @@ network as a client.
 ### Test results
 
 The oracle is skywire `v1.3.115-0.20261129130718-b1c5199388f8`, run by
-`dmsg-cx/noise/oracle`.
+`dmsg-cx/t0-noise/oracle`.
 
 - The vector test, `make test-noise-vectors`, compares 28 values. CX makes
   the three handshake messages (1233, 1137 and 65 bytes), the ML-KEM
@@ -155,7 +155,7 @@ as opcodes 984 to 994.
 | ML-KEM-768 | `cipher.MlKem768KeyPairGenerate`, `cipher.MlKem768EncapsulationKeyOfSeed`, `cipher.MlKem768Encapsulate`, `cipher.MlKem768EncapsulateDerandomized`, `cipher.MlKem768Decapsulate` |
 
 HKDF is two HMAC calls and the Noise state machine is CX, in
-`dmsg-cx/noise/noise.cx`.
+`dmsg-cx/t0-noise/noise.cx`.
 
 ### Gaps that remain
 

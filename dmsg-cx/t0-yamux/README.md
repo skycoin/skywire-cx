@@ -1,4 +1,4 @@
-# dmsg-cx/yamux
+# dmsg-cx/t0-yamux
 
 This folder ports the client side of yamux, the stream multiplexer a dmsg
 session runs over its TCP connection after the noise handshake. A dmsg

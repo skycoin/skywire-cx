@@ -3,7 +3,7 @@
 // a JSON string with every escape Go's encoding/json makes. Run from the
 // repository root:
 //
-//	cx dmsg-cx/json/json.cx dmsg-cx/http/http.cx dmsg-cx/dmsg/tests/dmsg-vectors.cx dmsg-cx/disc/tests/test-disc-vectors.cx
+//	cx dmsg-cx/t0-json/*.cx dmsg-cx/t0-http/*.cx dmsg-cx/t1-dmsg/tests/dmsg-vectors.cx dmsg-cx/t1-disc/tests/test-disc-vectors.cx
 package main
 
 import "dmsgvectors"
