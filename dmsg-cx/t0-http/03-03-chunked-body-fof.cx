@@ -1,0 +1,56 @@
+package http
+
+// ChunkedBodyFof decodes a chunked body (RFC 9112 section 7.1). complete is
+// false while the last chunk has not arrived.
+func ChunkedBodyFof(bytes []ui8, start i32) (body []ui8, complete bool, failed bool) {
+	var offset i32 = start
+	for true {
+		var end i32 = LineEndFof(bytes, offset)
+		if end < 0 {
+			return
+		}
+		var size i32
+		var digits i32
+		for i := offset; i < end && bytes[i] != 59UB; i++ {
+			var c ui8 = ByteLowerFof(bytes[i])
+			var digit i32 = -1
+			if c >= 48UB && c <= 57UB {
+				digit = ui8.i32(c - 48UB)
+			} else if c >= 97UB && c <= 102UB {
+				digit = ui8.i32(c-97UB) + 10
+			}
+			if digit < 0 || size > 10000000 {
+				failed = true
+				return
+			}
+			size = size*16 + digit
+			digits = digits + 1
+		}
+		if digits == 0 {
+			failed = true
+			return
+		}
+		offset = end + 2
+		if size == 0 {
+			// The trailer section ends with an empty line.
+			for true {
+				end = LineEndFof(bytes, offset)
+				if end < 0 {
+					return
+				}
+				if end == offset {
+					complete = true
+					return
+				}
+				offset = end + 2
+			}
+		}
+		if offset+size+2 > len(bytes) {
+			return
+		}
+		for i := 0; i < size; i++ {
+			body = append(body, bytes[offset+i])
+		}
+		offset = offset + size + 2
+	}
+}

@@ -147,14 +147,14 @@ func main() { global connectionHandle, socketBuffer
 			if state == dmsg.StreamStateAccepted {
 				if !requested {
 					printf("stream accepted by %s\n", disc.HexOfBytes(dstPK))
-					var written bool = dmsg.StreamWrite(stream, http.RequestGet("dmsg", path))
+					var written bool = dmsg.StreamWrite(stream, http.RequestGetFof("dmsg", path))
 					requested = true
 				}
 				var arrived []ui8 = dmsg.StreamRead(stream)
 				for j := 0; j < len(arrived); j++ {
 					received = append(received, arrived[j])
 				}
-				status, body, complete, failed = http.ResponseParse(received, dmsg.StreamRemoteClosed(stream))
+				status, body, complete, failed = http.ResponseParseFof(received, dmsg.StreamRemoteClosed(stream))
 				done = complete || failed
 			} else if state != dmsg.StreamStateRequested {
 				printf("stream not accepted: state %d code %d\n", state, dmsg.StreamErrCode(stream))

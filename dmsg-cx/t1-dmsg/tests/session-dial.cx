@@ -64,7 +64,7 @@ func bytesEqual(first []ui8, second []ui8) (equal bool) {
 
 // httpGet fetches path from host:port before the session socket opens.
 func httpGet(host str, port i32, path str) (status i32, body []ui8, fetched bool) { global socketBuffer
-	var request []ui8 = http.RequestGet(host, path)
+	var request []ui8 = http.RequestGetFof(host, path)
 	var handle i32 = net.TCPDial(host, port)
 	var received []ui8
 	var closed bool
@@ -98,7 +98,7 @@ func httpGet(host str, port i32, path str) (status i32, body []ui8, fetched bool
 				failed = true
 			}
 		}
-		status, body, complete, failed = http.ResponseParse(received, closed)
+		status, body, complete, failed = http.ResponseParseFof(received, closed)
 	}
 	var dropped bool = net.Close(handle)
 	fetched = complete && !failed

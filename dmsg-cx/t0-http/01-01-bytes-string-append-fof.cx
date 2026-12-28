@@ -1,0 +1,12 @@
+package http
+
+import "sys/string"
+
+// BytesStringAppendFof returns out with the bytes of text added.
+func BytesStringAppendFof(out []ui8, text str) (result []ui8) {
+	var bytes []ui8 = string.BytesOfString(text)
+	result = out
+	for i := 0; i < len(bytes); i++ {
+		result = append(result, bytes[i])
+	}
+}

@@ -16,5 +16,5 @@ func RegistrationEntrySendFon(state *RegistrationState, entrySequence i64, tickT
 	var bodyBytes []ui8
 	var bodySigned bool
 	bodyBytes, bodySigned = disc.EntryClientSign(entry, state.registrationSecretKey)
-	RegistrationExchangeStartFon(state, RegistrationStepSend, http.RequestPost("dmsg", disc.EntryRegisterPath, bodyBytes), tickTimeMilliseconds)
+	RegistrationExchangeStartFon(state, RegistrationStepSend, http.RequestPostFof("dmsg", disc.EntryRegisterPath, bodyBytes), tickTimeMilliseconds)
 }

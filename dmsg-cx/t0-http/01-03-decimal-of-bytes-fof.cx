@@ -1,0 +1,15 @@
+package http
+
+// DecimalOfBytesFof reads the decimal number in the bytes from start to end.
+func DecimalOfBytesFof(bytes []ui8, start i32, end i32) (value i32, parsed bool) {
+	if start >= end {
+		return
+	}
+	for i := start; i < end; i++ {
+		if bytes[i] < 48UB || bytes[i] > 57UB || value > 100000000 {
+			return
+		}
+		value = value*10 + ui8.i32(bytes[i]-48UB)
+	}
+	parsed = true
+}
