@@ -1,0 +1,17 @@
+package dmsg
+
+// StreamAcceptNextFon returns the next accepted stream to port, or -1. Streams
+// to other ports stay for their own listeners (Listener.AcceptStream).
+func StreamAcceptNextFon(state *DmsgSessionState, port i32) (stream i32) {
+	stream = -1
+	var rest []i32
+	for i := 0; i < len(state.streamAcceptedIndexes); i++ {
+		var accepted i32 = state.streamAcceptedIndexes[i]
+		if stream < 0 && state.streamDefs[accepted].streamRequest.requestDestinationAddress.addressPort == port {
+			stream = accepted
+		} else {
+			rest = append(rest, accepted)
+		}
+	}
+	state.streamAcceptedIndexes = rest
+}

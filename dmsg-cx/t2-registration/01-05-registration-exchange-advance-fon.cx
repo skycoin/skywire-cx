@@ -5,18 +5,18 @@ import "http"
 
 // RegistrationExchangeAdvanceFon sends the request once the stream is
 // accepted and reads the answer. The stream is released at the end.
-func RegistrationExchangeAdvanceFon(state *RegistrationState, tickTimeMilliseconds i64) (bodyBytes []ui8, exchangeFinished bool, exchangeFailed bool) {
-	var streamStateCode i32 = dmsg.StreamState(state.registrationStream)
+func RegistrationExchangeAdvanceFon(state *RegistrationState, sessionState *dmsg.DmsgSessionState, tickTimeMilliseconds i64) (bodyBytes []ui8, exchangeFinished bool, exchangeFailed bool) {
+	var streamStateCode i32 = dmsg.StreamStateFof(sessionState, state.registrationStream)
 	if streamStateCode == dmsg.StreamStateAccepted {
 		if len(state.registrationRequestBytes) > 0 {
-			var requestWritten bool = dmsg.StreamWrite(state.registrationStream, state.registrationRequestBytes)
+			var requestWritten bool = dmsg.StreamWriteFon(sessionState, state.registrationStream, state.registrationRequestBytes)
 			state.registrationRequestBytes = []ui8{}
 		}
-		var arrivedBytes []ui8 = dmsg.StreamRead(state.registrationStream)
+		var arrivedBytes []ui8 = dmsg.StreamReadFon(sessionState, state.registrationStream)
 		for byteIndex := 0; byteIndex < len(arrivedBytes); byteIndex++ {
 			state.registrationResponseBytes = append(state.registrationResponseBytes, arrivedBytes[byteIndex])
 		}
-		state.registrationResponseStatus, bodyBytes, exchangeFinished, exchangeFailed = http.ResponseParseFof(state.registrationResponseBytes, dmsg.StreamRemoteClosed(state.registrationStream))
+		state.registrationResponseStatus, bodyBytes, exchangeFinished, exchangeFailed = http.ResponseParseFof(state.registrationResponseBytes, dmsg.StreamRemoteClosedFof(sessionState, state.registrationStream))
 	} else if streamStateCode != dmsg.StreamStateRequested {
 		exchangeFailed = true
 	}
@@ -24,6 +24,6 @@ func RegistrationExchangeAdvanceFon(state *RegistrationState, tickTimeMillisecon
 		exchangeFailed = true
 	}
 	if exchangeFinished || exchangeFailed {
-		dmsg.StreamRelease(state.registrationStream)
+		dmsg.StreamReleaseFon(sessionState, state.registrationStream)
 	}
 }

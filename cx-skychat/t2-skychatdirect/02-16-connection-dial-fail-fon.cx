@@ -4,13 +4,13 @@ import "dmsg"
 
 // ConnectionDialFailFon closes a connection whose dial failed, and fails the
 // messages that wait for the peer.
-func ConnectionDialFailFon(state *SkychatDirectState, connectionIndex i32) {
-	var errorCode ui64 = dmsg.StreamErrCode(state.connectionDefs[connectionIndex].connectionStream)
+func ConnectionDialFailFon(state *SkychatDirectState, sessionState *dmsg.DmsgSessionState, connectionIndex i32) {
+	var errorCode ui64 = dmsg.StreamErrorCodeFof(sessionState, state.connectionDefs[connectionIndex].connectionStream)
 	for index := 0; index < MessageCountMax && index < state.messageCount; index++ {
 		if state.messageDefs[index].messageStatusCode == MessageStatusWaiting && PublicKeyEqualityFof(state.messageDefs[index].messagePeerPublicKey, state.connectionDefs[connectionIndex].connectionPeerPublicKey) {
 			state.messageDefs[index].messageStatusCode = MessageStatusFailed
 			state.messageDefs[index].messageErrorCode = errorCode
 		}
 	}
-	ConnectionCloseFon(state, connectionIndex)
+	ConnectionCloseFon(state, sessionState, connectionIndex)
 }

@@ -5,7 +5,7 @@ import "skychatmessage"
 
 // MessageAdvanceFon sends a waiting message on the connection to its peer,
 // which it dials first when there is none, and ends the wait for a receipt.
-func MessageAdvanceFon(state *SkychatDirectState, messageIndex i32, tickTimeMilliseconds i64) {
+func MessageAdvanceFon(state *SkychatDirectState, sessionState *dmsg.DmsgSessionState, messageIndex i32, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
 	if state.messageDefs[messageIndex].messageStatusCode == MessageStatusSent {
 		if tickTimeMilliseconds > state.messageDefs[messageIndex].messageReceiptDeadlineMilliseconds {
 			state.messageDefs[messageIndex].messageStatusCode = MessageStatusUnconfirmed
@@ -17,10 +17,10 @@ func MessageAdvanceFon(state *SkychatDirectState, messageIndex i32, tickTimeMill
 	}
 	var connectionIndex i32 = ConnectionIndexOfPeerFof(state, state.messageDefs[messageIndex].messagePeerPublicKey)
 	if connectionIndex < 0 {
-		ConnectionOpenFon(state, dmsg.StreamDial(state.messageDefs[messageIndex].messagePeerPublicKey, SkychatPort), tickTimeMilliseconds)
+		ConnectionOpenFon(state, sessionState, dmsg.StreamDialFon(sessionState, state.messageDefs[messageIndex].messagePeerPublicKey, SkychatPort, tickTimeUnixNanoseconds), tickTimeMilliseconds)
 		return
 	}
-	if dmsg.StreamState(state.connectionDefs[connectionIndex].connectionStream) != dmsg.StreamStateAccepted {
+	if dmsg.StreamStateFof(sessionState, state.connectionDefs[connectionIndex].connectionStream) != dmsg.StreamStateAccepted {
 		return
 	}
 	var envelope skychatmessage.EnvelopeDef
@@ -28,7 +28,7 @@ func MessageAdvanceFon(state *SkychatDirectState, messageIndex i32, tickTimeMill
 	envelope.messageIdentifierText = state.messageDefs[messageIndex].messageIdentifierText
 	envelope.messageBodyText = state.messageDefs[messageIndex].messageBodyText
 	envelope.receiptRequested = true
-	if ConnectionEnvelopeSendFon(state, connectionIndex, envelope) {
+	if ConnectionEnvelopeSendFon(state, sessionState, connectionIndex, envelope) {
 		state.messageDefs[messageIndex].messageStatusCode = MessageStatusSent
 		state.messageDefs[messageIndex].messageReceiptDeadlineMilliseconds = tickTimeMilliseconds + MessageReceiptMillisecondsMax
 	}

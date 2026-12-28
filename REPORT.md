@@ -159,18 +159,17 @@ HKDF is two HMAC calls and the Noise state machine is CX, in
 
 ### Gaps that remain
 
-The skycoin-cx gaps below remain from the port. None blocks milestone 1,
-as each has a workaround in this repository, but each costs code or speed.
-They are listed with the exact need, so they can be closed in skycoin-cx.
+The skycoin-cx gap below remains from the port. It does not block milestone 1,
+as it has a workaround in this repository, but it costs speed.
+It is listed with the exact need, so it can be closed in skycoin-cx.
 
 | Gap | Need | Why | Workaround here |
 | --- | --- | --- | --- |
-| Struct type signatures per file | `CXTypeSignature_StructMng` grows inside one file of the second compile pass, or a struct field use stops allocating a signature. Today a file that uses struct-typed arguments more than about 256 times asserts with `CXTypeSignature_StructAlloc on a full manager, Cap 256`, because the managers grow only between files (`t9-cx-compiler-parsing/cxparsing.go`) | Protocol state is naturally a struct. The noise package and the dmsg session hit the limit | The gob decoder, json, yamux and the session keep their state in globals, and noise and dmsg are split in several files |
 | Cipher on the vm | the cipher opcodes take slices, so they run on the old loop and in a core, not on the vm or in a native executable | speed of every frame | none, the packages run on the old loop |
 
 The port itself still lacks these parts of a dmsg client:
 
-- The session holds one server connection at a time. A client that lost its
+- The programs hold one session at a time. A client that lost its
   server dials the same one again and does not pick another.
 - The discovery lookups over TCP (`make test-disc-interop`) run their own
   net loop, so they run before the session socket opens. Over dmsg they

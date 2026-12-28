@@ -1,0 +1,46 @@
+package dmsg
+
+import "noise"
+import "yamux"
+
+// SessionInputFeedFon takes the bytes that arrived from the server.
+func SessionInputFeedFon(state *DmsgSessionState, bytes []ui8) {
+	if state.sessionFailed {
+		return
+	}
+	if state.sessionEstablished {
+		yamux.SessionInputFeedFon(&state.sessionYamuxState, bytes)
+		StreamsServiceFon(state)
+		return
+	}
+	for i := 0; i < len(bytes); i++ {
+		state.sessionInput = append(state.sessionInput, bytes[i])
+	}
+	var body []ui8
+	var consumed i32
+	body, consumed = noise.RawFrameNextFof(state.sessionInput)
+	if consumed == 0 {
+		return
+	}
+	if consumed < 0 || !noise.HandshakeMessageReadFon(&state.sessionHandshake, body) {
+		state.sessionFailed = true
+		return
+	}
+	// Message 2 read, message 3 written: the handshake is done and the
+	// server starts yamux.
+	SessionHandshakeWriteFon(state)
+	if state.sessionFailed || !noise.HandshakeFinishedFof(&state.sessionHandshake) {
+		state.sessionFailed = true
+		return
+	}
+	state.sessionEstablished = true
+	var rest []ui8
+	for i := consumed; i < len(state.sessionInput); i++ {
+		rest = append(rest, state.sessionInput[i])
+	}
+	state.sessionInput = []ui8{}
+	if len(rest) > 0 {
+		yamux.SessionInputFeedFon(&state.sessionYamuxState, rest)
+		StreamsServiceFon(state)
+	}
+}

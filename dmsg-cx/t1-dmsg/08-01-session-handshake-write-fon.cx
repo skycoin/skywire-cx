@@ -1,0 +1,18 @@
+package dmsg
+
+import "noise"
+
+// SessionHandshakeWriteFon queues the next message of the session handshake.
+func SessionHandshakeWriteFon(state *DmsgSessionState) {
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWriteFon(&state.sessionHandshake)
+	if !written {
+		state.sessionFailed = true
+		return
+	}
+	var frame []ui8 = noise.RawFrameWrapFof(message)
+	for i := 0; i < len(frame); i++ {
+		state.sessionOutput = append(state.sessionOutput, frame[i])
+	}
+}

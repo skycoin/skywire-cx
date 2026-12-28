@@ -1,0 +1,5 @@
+package dmsg
+
+// SignatureSize is the size of cipher.Sig. A signed object is the signature of
+// the SHA-256 of a gob encoded object, then that object.
+const SignatureSize i32 = 65

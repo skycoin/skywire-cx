@@ -1,0 +1,14 @@
+package dmsg
+
+// BytesEqualityFof tells whether two slices hold the same bytes.
+func BytesEqualityFof(first []ui8, second []ui8) (equal bool) {
+	if len(first) != len(second) {
+		return
+	}
+	for i := 0; i < len(first); i++ {
+		if first[i] != second[i] {
+			return
+		}
+	}
+	equal = true
+}

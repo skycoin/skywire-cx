@@ -1,0 +1,44 @@
+package dmsg
+
+import "noise"
+
+// StreamResponseTakeFon reads the response of a requested stream and checks it
+// as Stream.readResponse does.
+func StreamResponseTakeFon(state *DmsgSessionState, stream i32) (taken bool) {
+	var body []ui8
+	body, taken = StreamRawFrameTakeFon(state, stream)
+	if !taken {
+		return
+	}
+	var signedObject []ui8
+	var opened bool
+	signedObject, opened = noise.TransportOpenNonceWindowFon(&state.sessionHandshake, &state.sessionNonceWindow, body)
+	var response StreamResponseDef
+	var decoded bool
+	if opened {
+		response, decoded = StreamResponseOfSignedObjectFof(signedObject)
+	}
+	if !decoded {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	var verified bool
+	var accepted bool
+	verified, accepted = StreamResponseVerifiedFof(response, state.streamDefs[stream].streamRequest, state.sessionServerPublicKey)
+	if !verified {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	if !accepted {
+		state.streamDefs[stream].streamErrorCode = response.responseErrorCode
+		state.streamDefs[stream].streamStateCode = StreamStateRefused
+		return
+	}
+	var handshake noise.HandshakeState = state.streamDefs[stream].streamHandshake
+	if !noise.HandshakeMessageReadFon(&handshake, response.responseNoiseMessage) {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	state.streamDefs[stream].streamHandshake = handshake
+	state.streamDefs[stream].streamStateCode = StreamStateAccepted
+}

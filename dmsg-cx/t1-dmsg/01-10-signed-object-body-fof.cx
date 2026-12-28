@@ -1,0 +1,8 @@
+package dmsg
+
+import "noise"
+
+// SignedObjectBodyFof returns the gob encoded object of signedObject.
+func SignedObjectBodyFof(signedObject []ui8) (body []ui8) {
+	body = noise.BytesRangeFof(signedObject, SignatureSize, len(signedObject)-SignatureSize)
+}

@@ -6,12 +6,12 @@ import "sys/net"
 // LinkSystemUpdateFon dials the server when the link is closed, and hands
 // the session what arrived. It waits up to waitMilliseconds for an arrival,
 // and returns the clock of the network.
-func LinkSystemUpdateFon(state *LinkState, waitMilliseconds i32) (tickTimeMilliseconds i64) {
+func LinkSystemUpdateFon(state *LinkState, sessionState *dmsg.DmsgSessionState, waitMilliseconds i32) (tickTimeMilliseconds i64) {
 	var arrivalCount i32 = net.Update(waitMilliseconds)
 	tickTimeMilliseconds = net.Clock()
 	if state.linkStatusCode == LinkStatusClosed {
 		if tickTimeMilliseconds >= state.linkDialTimeMilliseconds {
-			dmsg.SessionClientStart(state.linkLocalSecretKey, state.linkServerPublicKey)
+			dmsg.SessionClientStartFon(sessionState, state.linkLocalSecretKey, state.linkServerPublicKey)
 			state.linkSocketHandle = net.TCPDial(state.linkServerHost, state.linkServerPort)
 			state.linkStatusCode = LinkStatusConnecting
 			state.linkArrivalTimeMilliseconds = tickTimeMilliseconds
@@ -26,7 +26,7 @@ func LinkSystemUpdateFon(state *LinkState, waitMilliseconds i32) (tickTimeMillis
 		socketHandle, triggerCode, arrivalIdentifier, triggerDetail = net.ReadyNext()
 		if socketHandle == state.linkSocketHandle && socketHandle != 0 {
 			if triggerCode == net.TriggerData {
-				LinkArrivalReadFon(state, arrivalIdentifier)
+				LinkArrivalReadFon(state, sessionState, arrivalIdentifier)
 				state.linkArrivalTimeMilliseconds = tickTimeMilliseconds
 			} else if triggerCode == net.TriggerClosed || triggerCode == net.TriggerError {
 				state.linkErrorCode = triggerDetail
@@ -37,11 +37,11 @@ func LinkSystemUpdateFon(state *LinkState, waitMilliseconds i32) (tickTimeMillis
 	if state.linkStatusCode == LinkStatusClosed {
 		return
 	}
-	if dmsg.SessionFailed() || tickTimeMilliseconds - state.linkArrivalTimeMilliseconds > LinkSilenceMillisecondsMax {
+	if dmsg.SessionFailedFof(sessionState) || tickTimeMilliseconds - state.linkArrivalTimeMilliseconds > LinkSilenceMillisecondsMax {
 		LinkCloseFon(state, tickTimeMilliseconds)
 		return
 	}
-	if state.linkStatusCode == LinkStatusConnecting && dmsg.SessionEstablished() {
+	if state.linkStatusCode == LinkStatusConnecting && sessionState.sessionEstablished {
 		state.linkStatusCode = LinkStatusEstablished
 		state.linkEstablishedCount = state.linkEstablishedCount + 1
 	}

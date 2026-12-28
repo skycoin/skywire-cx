@@ -5,12 +5,12 @@ import "sys/net"
 
 // LinkArrivalReadFon feeds the session the bytes of one arrival of the
 // socket.
-func LinkArrivalReadFon(state *LinkState, arrivalIdentifier i32) {
+func LinkArrivalReadFon(state *LinkState, sessionState *dmsg.DmsgSessionState, arrivalIdentifier i32) {
 	var readBuffer [16384]ui8
 	var arrivedBytes []ui8
 	var readSize i32 = net.Read(state.linkSocketHandle, arrivalIdentifier, readBuffer, 0)
 	for byteIndex := 0; byteIndex < readSize; byteIndex++ {
 		arrivedBytes = append(arrivedBytes, readBuffer[byteIndex])
 	}
-	dmsg.SessionInputFeed(arrivedBytes)
+	dmsg.SessionInputFeedFon(sessionState, arrivedBytes)
 }

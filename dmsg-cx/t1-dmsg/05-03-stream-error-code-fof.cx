@@ -1,0 +1,6 @@
+package dmsg
+
+// StreamErrorCodeFof returns the error code of a refusal.
+func StreamErrorCodeFof(state *DmsgSessionState, stream i32) (code ui64) {
+	code = state.streamDefs[stream].streamErrorCode
+}

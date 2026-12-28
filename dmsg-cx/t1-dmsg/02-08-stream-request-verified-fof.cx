@@ -1,0 +1,7 @@
+package dmsg
+
+// StreamRequestVerifiedFof checks request and that its source signed it
+// (StreamRequest.Verify).
+func StreamRequestVerifiedFof(request StreamRequestDef, lastTimestamp i64) (verified bool) {
+	verified = StreamRequestFieldsVerifiedFof(request, lastTimestamp) && SignedObjectVerifiedFof(request.requestRawBytes, request.requestSourceAddress.addressPublicKey)
+}

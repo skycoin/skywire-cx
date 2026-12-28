@@ -1,5 +1,6 @@
 package main
 
+import "dmsg"
 import "dmsglink"
 import "dmsgregistration"
 import "skychatdirect"
@@ -18,6 +19,7 @@ type TerminalState struct {
 
 // SkychatTerminalState is all state of the program, one struct per system.
 type SkychatTerminalState struct {
+	sessionState dmsg.DmsgSessionState
 	linkState dmsglink.LinkState
 	registrationState dmsgregistration.RegistrationState
 	skychatDirectState skychatdirect.SkychatDirectState

@@ -1,0 +1,8 @@
+package dmsg
+
+import "yamux"
+
+// StreamCloseFon half closes a stream.
+func StreamCloseFon(state *DmsgSessionState, stream i32) {
+	yamux.StreamCloseFon(&state.sessionYamuxState, state.streamDefs[stream].streamYamuxId)
+}

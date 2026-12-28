@@ -1,0 +1,10 @@
+package dmsg
+
+// StreamResponseSignFon signs response with secretKey and keeps the signed object in it
+// (MakeSignedStreamResponse).
+func StreamResponseSignFon(response *StreamResponseDef, secretKey []ui8) (signedObject []ui8, signed bool) {
+	signedObject, signed = SignedObjectMakeFof(StreamResponseBytesFof(*response), secretKey)
+	if signed {
+		response.responseRawBytes = signedObject
+	}
+}

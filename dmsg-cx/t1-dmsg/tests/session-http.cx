@@ -18,10 +18,12 @@ import "sys/cipher"
 import "sys/net"
 import "sys/os"
 import "sys/string"
+import "sys/time"
 
 var socketBuffer [16384]ui8
 var argumentBuffer [512]ui8
 
+var sessionState dmsg.DmsgSessionState
 var connectionHandle i32
 var connectionPending []ui8
 
@@ -34,8 +36,8 @@ func argumentText(index i32) (text str) { global argumentBuffer
 	text = string.StringOfBytes(out)
 }
 
-func connectionFlush() { global connectionHandle, connectionPending, socketBuffer
-	var output []ui8 = dmsg.SessionOutputTake()
+func connectionFlush() { global sessionState, connectionHandle, connectionPending, socketBuffer
+	var output []ui8 = dmsg.SessionOutputTakeFon(&sessionState)
 	for i := 0; i < len(output); i++ {
 		connectionPending = append(connectionPending, output[i])
 	}
@@ -85,7 +87,7 @@ func bodyPrint(path str, body []ui8) {
 	printf("%s\n", string.StringOfBytes(shown))
 }
 
-func main() { global connectionHandle, socketBuffer
+func main() { global sessionState, connectionHandle, socketBuffer
 	var decoded bool
 	var serverPK []ui8
 	serverPK, decoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(argumentText(0)), hexadecimal.PublicKeySize)
@@ -100,7 +102,7 @@ func main() { global connectionHandle, socketBuffer
 	var localSK []ui8
 	localPK, localSK = cipher.KeyPairGenerate()
 	printf("client %s dials server %s at %s:%d\n", hexadecimal.DigitsOfBytesFof(localPK), hexadecimal.DigitsOfBytesFof(serverPK), serverHost, serverPort)
-	dmsg.SessionClientStart(localSK, serverPK)
+	dmsg.SessionClientStartFon(&sessionState, localSK, serverPK)
 	connectionHandle = net.TCPDial(serverHost, serverPort)
 
 	var stream i32 = -1
@@ -126,7 +128,7 @@ func main() { global connectionHandle, socketBuffer
 				for j := 0; j < length; j++ {
 					arrived = append(arrived, socketBuffer[j])
 				}
-				dmsg.SessionInputFeed(arrived)
+				dmsg.SessionInputFeedFon(&sessionState, arrived)
 			}
 			if handle == connectionHandle && (trigger == net.TriggerClosed || trigger == net.TriggerError) {
 				printf("server connection ended: trigger %d detail %d\n", trigger, detail)
@@ -134,31 +136,31 @@ func main() { global connectionHandle, socketBuffer
 				failed = true
 			}
 		}
-		if dmsg.SessionFailed() {
+		if dmsg.SessionFailedFof(&sessionState) {
 			printf("session failed\n")
 			done = true
 			failed = true
 		}
-		if dmsg.SessionEstablished() && stream < 0 {
+		if sessionState.sessionEstablished && stream < 0 {
 			printf("session handshake ok\n")
-			stream = dmsg.StreamDial(dstPK, dstPort)
+			stream = dmsg.StreamDialFon(&sessionState, dstPK, dstPort, time.UnixNano())
 		}
 		if stream >= 0 && !done {
-			var state i32 = dmsg.StreamState(stream)
+			var state i32 = dmsg.StreamStateFof(&sessionState, stream)
 			if state == dmsg.StreamStateAccepted {
 				if !requested {
 					printf("stream accepted by %s\n", hexadecimal.DigitsOfBytesFof(dstPK))
-					var written bool = dmsg.StreamWrite(stream, http.RequestGetFof("dmsg", path))
+					var written bool = dmsg.StreamWriteFon(&sessionState, stream, http.RequestGetFof("dmsg", path))
 					requested = true
 				}
-				var arrived []ui8 = dmsg.StreamRead(stream)
+				var arrived []ui8 = dmsg.StreamReadFon(&sessionState, stream)
 				for j := 0; j < len(arrived); j++ {
 					received = append(received, arrived[j])
 				}
-				status, body, complete, failed = http.ResponseParseFof(received, dmsg.StreamRemoteClosed(stream))
+				status, body, complete, failed = http.ResponseParseFof(received, dmsg.StreamRemoteClosedFof(&sessionState, stream))
 				done = complete || failed
 			} else if state != dmsg.StreamStateRequested {
-				printf("stream not accepted: state %d code %d\n", state, dmsg.StreamErrCode(stream))
+				printf("stream not accepted: state %d code %d\n", state, dmsg.StreamErrorCodeFof(&sessionState, stream))
 				done = true
 				failed = true
 			}

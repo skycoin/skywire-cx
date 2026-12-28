@@ -1,0 +1,10 @@
+package dmsg
+
+// StreamResponseOriginVerifiedFof checks that response answers request and, when asked
+// to, that the destination signed it (StreamResponse.verifyOrigin).
+func StreamResponseOriginVerifiedFof(response StreamResponseDef, request StreamRequestDef, signatureCheck bool) (verified bool) {
+	if !BytesEqualityFof(response.responseRequestHash, SignedObjectHashFof(request.requestRawBytes)) {
+		return
+	}
+	verified = !signatureCheck || SignedObjectVerifiedFof(response.responseRawBytes, request.requestDestinationAddress.addressPublicKey)
+}

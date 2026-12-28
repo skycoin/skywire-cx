@@ -1,0 +1,48 @@
+package dmsg
+
+import "gob"
+import "sys/string"
+
+// StreamRequestOfSignedObjectFof decodes a request (ObtainStreamRequest). It
+// does not check the signature.
+func StreamRequestOfSignedObjectFof(signedObject []ui8) (request StreamRequestDef, decoded bool) {
+	if !SignedObjectValidFof(signedObject) {
+		return
+	}
+	var decoderState gob.GobDecoderState
+	gob.DecoderStartFon(&decoderState, SignedObjectBodyFof(signedObject))
+	var typeId i32
+	var started bool
+	typeId, started = gob.DecoderValuesStartFon(&decoderState)
+	if !started {
+		return
+	}
+	var field i32
+	var name str
+	var fieldTypeId i32
+	var more bool = true
+	for more && !decoderState.decoderFailed {
+		field, name, fieldTypeId, more = gob.DecoderFieldNextFon(&decoderState, typeId, field)
+		if more {
+			if string.EqualityByByteValue(name, "Timestamp") {
+				request.requestTimestamp = gob.DecoderIntReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "SrcAddr") {
+				request.requestSourceAddress = AddressReadFon(&decoderState, fieldTypeId)
+			} else if string.EqualityByByteValue(name, "DstAddr") {
+				request.requestDestinationAddress = AddressReadFon(&decoderState, fieldTypeId)
+			} else if string.EqualityByByteValue(name, "IPinfo") {
+				request.requestIpInfo = gob.DecoderBoolReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "GeoInfo") {
+				request.requestGeoInfo = gob.DecoderBoolReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "NoiseMsg") {
+				request.requestNoiseMessage = gob.DecoderBytesReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "AcceptsServerRefusal") {
+				request.requestServerRefusalAccepted = gob.DecoderBoolReadFon(&decoderState)
+			} else {
+				gob.DecoderValueSkipFon(&decoderState, fieldTypeId)
+			}
+		}
+	}
+	request.requestRawBytes = signedObject
+	decoded = gob.DecoderMessageFinishedFof(&decoderState)
+}

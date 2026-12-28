@@ -1,0 +1,64 @@
+package dmsg
+
+import "gob"
+
+// StreamResponseBytesFof returns response as encodeGob makes it: the definitions
+// of its types, then the value.
+func StreamResponseBytesFof(response StreamResponseDef) (object []ui8) {
+	var encoderState gob.GobEncoderState
+	gob.EncoderTypeStructDefineFon(&encoderState, "StreamResponse", StreamResponseTypeId, []str{"ReqHash", "Accepted", "IP", "GeoCountry", "GeoRegion", "GeoLat", "GeoLon", "ErrCode", "NoiseMsg", "Timestamp"}, []i32{StreamResponseTypeId + 1, gob.TypeIdBool, gob.TypeIdBytes, gob.TypeIdString, gob.TypeIdString, gob.TypeIdFloat, gob.TypeIdFloat, gob.TypeIdUint, gob.TypeIdBytes, gob.TypeIdInt})
+	gob.EncoderTypeArrayDefineFon(&encoderState, "SHA256", StreamResponseTypeId+1, gob.TypeIdUint, 32)
+
+	var value gob.GobEncoderState
+	gob.EncoderIntAppendFon(&value, i32.i64(StreamResponseTypeId))
+	gob.EncoderFieldDeltaAppendFon(&value, 1, 0)
+	gob.EncoderByteArrayAppendFon(&value, response.responseRequestHash)
+	var last i32 = 1
+	if response.responseAccepted {
+		gob.EncoderFieldDeltaAppendFon(&value, 2, last)
+		gob.EncoderBoolAppendFon(&value, true)
+		last = 2
+	}
+	if len(response.responseIp) > 0 {
+		gob.EncoderFieldDeltaAppendFon(&value, 3, last)
+		gob.EncoderBytesAppendFon(&value, response.responseIp)
+		last = 3
+	}
+	if len(response.responseGeoCountry) > 0 {
+		gob.EncoderFieldDeltaAppendFon(&value, 4, last)
+		gob.EncoderStringAppendFon(&value, response.responseGeoCountry)
+		last = 4
+	}
+	if len(response.responseGeoRegion) > 0 {
+		gob.EncoderFieldDeltaAppendFon(&value, 5, last)
+		gob.EncoderStringAppendFon(&value, response.responseGeoRegion)
+		last = 5
+	}
+	if response.responseGeoLatitude != 0.0D {
+		gob.EncoderFieldDeltaAppendFon(&value, 6, last)
+		gob.EncoderUintAppendFon(&value, Uint64ByteReversalFof(f64.Bits(response.responseGeoLatitude)))
+		last = 6
+	}
+	if response.responseGeoLongitude != 0.0D {
+		gob.EncoderFieldDeltaAppendFon(&value, 7, last)
+		gob.EncoderUintAppendFon(&value, Uint64ByteReversalFof(f64.Bits(response.responseGeoLongitude)))
+		last = 7
+	}
+	if response.responseErrorCode != 0UL {
+		gob.EncoderFieldDeltaAppendFon(&value, 8, last)
+		gob.EncoderUintAppendFon(&value, response.responseErrorCode)
+		last = 8
+	}
+	if len(response.responseNoiseMessage) > 0 {
+		gob.EncoderFieldDeltaAppendFon(&value, 9, last)
+		gob.EncoderBytesAppendFon(&value, response.responseNoiseMessage)
+		last = 9
+	}
+	if response.responseTimestamp != 0L {
+		gob.EncoderFieldDeltaAppendFon(&value, 10, last)
+		gob.EncoderIntAppendFon(&value, response.responseTimestamp)
+	}
+	gob.EncoderUintAppendFon(&value, 0UL)
+	gob.EncoderBytesAppendFon(&encoderState, value.encoderBytes)
+	object = encoderState.encoderBytes
+}

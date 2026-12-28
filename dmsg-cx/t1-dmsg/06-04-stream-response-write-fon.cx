@@ -1,0 +1,20 @@
+package dmsg
+
+import "noise"
+import "yamux"
+
+// StreamResponseWriteFon signs response and sends it as one frame of the session
+// noise (Stream.writeResponse).
+func StreamResponseWriteFon(state *DmsgSessionState, stream i32, response StreamResponseDef) (written bool) {
+	var signedObject []ui8
+	var signed bool
+	signedObject, signed = StreamResponseSignFon(&response, state.sessionLocalSecretKey)
+	if !signed {
+		return
+	}
+	var frame []ui8
+	frame, written = noise.TransportSealFon(&state.sessionHandshake, signedObject)
+	if written {
+		yamux.StreamWriteFon(&state.sessionYamuxState, state.streamDefs[stream].streamYamuxId, frame)
+	}
+}

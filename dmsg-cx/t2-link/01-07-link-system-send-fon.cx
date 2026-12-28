@@ -5,11 +5,11 @@ import "sys/net"
 
 // LinkSystemSendFon hands the socket what the session has to send. Main
 // calls it last in a tick. What the socket does not take waits here.
-func LinkSystemSendFon(state *LinkState) {
+func LinkSystemSendFon(state *LinkState, sessionState *dmsg.DmsgSessionState) {
 	if state.linkStatusCode == LinkStatusClosed {
 		return
 	}
-	var sessionBytes []ui8 = dmsg.SessionOutputTake()
+	var sessionBytes []ui8 = dmsg.SessionOutputTakeFon(sessionState)
 	for byteIndex := 0; byteIndex < len(sessionBytes); byteIndex++ {
 		state.linkUnsentBytes = append(state.linkUnsentBytes, sessionBytes[byteIndex])
 	}

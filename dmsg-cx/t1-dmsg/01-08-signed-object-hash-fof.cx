@@ -1,0 +1,9 @@
+package dmsg
+
+import "sys/cipher"
+
+// SignedObjectHashFof is the hash of the whole signed object, which a response
+// carries as ReqHash.
+func SignedObjectHashFof(signedObject []ui8) (hash []ui8) {
+	hash = cipher.Sha256OfBytes(signedObject)
+}

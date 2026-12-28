@@ -1,0 +1,24 @@
+package dmsg
+
+import "noise"
+import "yamux"
+
+// SessionClientStartFon starts a session to a server and drops the one before.
+// The ports that StreamListenFon opened stay (SessionCommon.initClient).
+func SessionClientStartFon(state *DmsgSessionState, localSecretKey []ui8, serverPublicKey []ui8) {
+	state.sessionHandshake = noise.HandshakeXKInitiatorNewFof(localSecretKey, serverPublicKey)
+	state.sessionNonceWindow = noise.NonceWindowNewFof()
+	// Also ends a failure of the yamux session before, which would fail this one.
+	yamux.SessionStartFon(&state.sessionYamuxState)
+	state.sessionLocalSecretKey = localSecretKey
+	state.sessionLocalPublicKey = state.sessionHandshake.localStaticPublicKey
+	state.sessionServerPublicKey = serverPublicKey
+	state.sessionInput = []ui8{}
+	state.sessionOutput = []ui8{}
+	state.sessionEstablished = false
+	state.sessionFailed = false
+	state.streamPortNext = 0
+	state.streamDefs = []StreamDef{}
+	state.streamAcceptedIndexes = []i32{}
+	SessionHandshakeWriteFon(state)
+}

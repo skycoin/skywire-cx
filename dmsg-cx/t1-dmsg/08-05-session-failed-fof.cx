@@ -1,0 +1,6 @@
+package dmsg
+
+// SessionFailedFof tells whether the session broke.
+func SessionFailedFof(state *DmsgSessionState) (failed bool) {
+	failed = state.sessionFailed || state.sessionYamuxState.sessionFailed
+}

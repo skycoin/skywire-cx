@@ -1,0 +1,9 @@
+package dmsg
+
+// StreamListenFon accepts streams to port, also in the sessions started later
+// on this state.
+func StreamListenFon(state *DmsgSessionState, port i32) {
+	if !StreamPortListenedFof(state, port) {
+		state.streamListenPorts = append(state.streamListenPorts, port)
+	}
+}

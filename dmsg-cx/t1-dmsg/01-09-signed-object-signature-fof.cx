@@ -1,0 +1,8 @@
+package dmsg
+
+import "noise"
+
+// SignedObjectSignatureFof returns the signature of signedObject.
+func SignedObjectSignatureFof(signedObject []ui8) (signature []ui8) {
+	signature = noise.BytesRangeFof(signedObject, 0, SignatureSize)
+}

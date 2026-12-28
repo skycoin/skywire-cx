@@ -1,0 +1,78 @@
+// The state of a session, checked without a network. Two sessions are held at
+// once, accepted streams go to the listener of their port, and a session
+// starts clean after its yamux session failed. Run from the repository root:
+//
+//	cx --enable=cipher <gob, noise, yamux and dmsg> dmsg-cx/t1-dmsg/tests/test-dmsg-session.cx
+package main
+
+import "dmsg"
+import "noise"
+import "sys/cipher"
+import "yamux"
+
+func AcceptedStreamAddFon(state *dmsg.DmsgSessionState, port i32) (stream i32) {
+	stream = dmsg.StreamAddFon(state, yamux.StreamOpenFon(&state.sessionYamuxState), dmsg.StreamStateAccepted)
+	state.streamDefs[stream].streamRequest.requestDestinationAddress.addressPort = port
+	state.streamAcceptedIndexes = append(state.streamAcceptedIndexes, stream)
+}
+
+// ServerAnswerFof answers the first handshake message of a client as a dmsg
+// server does.
+func ServerAnswerFof(serverSecretKey []ui8, clientOutput []ui8) (serverOutput []ui8) {
+	var handshake noise.HandshakeState = noise.HandshakeXKResponderNewFof(serverSecretKey)
+	var message []ui8
+	var consumed i32
+	message, consumed = noise.RawFrameNextFof(clientOutput)
+	test(noise.HandshakeMessageReadFon(&handshake, message), true, "the server reads message 1")
+	var answer []ui8
+	var written bool
+	answer, written = noise.HandshakeMessageWriteFon(&handshake)
+	test(written, true, "the server writes message 2")
+	serverOutput = noise.RawFrameWrapFof(answer)
+}
+
+func main() {
+	var firstPublicKey []ui8
+	var firstSecretKey []ui8
+	var secondPublicKey []ui8
+	var secondSecretKey []ui8
+	var serverPublicKey []ui8
+	var serverSecretKey []ui8
+	firstPublicKey, firstSecretKey = cipher.KeyPairGenerate()
+	secondPublicKey, secondSecretKey = cipher.KeyPairGenerate()
+	serverPublicKey, serverSecretKey = cipher.KeyPairGenerate()
+
+	var firstState dmsg.DmsgSessionState
+	var secondState dmsg.DmsgSessionState
+	dmsg.StreamListenFon(&firstState, 1)
+	dmsg.SessionClientStartFon(&firstState, firstSecretKey, serverPublicKey)
+	dmsg.SessionClientStartFon(&secondState, secondSecretKey, serverPublicKey)
+	var firstAnswer []ui8 = ServerAnswerFof(serverSecretKey, dmsg.SessionOutputTakeFon(&firstState))
+	var secondAnswer []ui8 = ServerAnswerFof(serverSecretKey, dmsg.SessionOutputTakeFon(&secondState))
+	dmsg.SessionInputFeedFon(&firstState, firstAnswer)
+	test(firstState.sessionEstablished, true, "the first session is up")
+	test(secondState.sessionEstablished, false, "the second session still waits")
+	dmsg.SessionInputFeedFon(&secondState, secondAnswer)
+	test(secondState.sessionEstablished, true, "the second session is up beside the first")
+	test(dmsg.BytesEqualityFof(firstState.sessionLocalPublicKey, firstPublicKey), true, "the first session kept its key")
+	test(dmsg.BytesEqualityFof(secondState.sessionLocalPublicKey, secondPublicKey), true, "the second session has its own key")
+
+	var firstStream i32 = AcceptedStreamAddFon(&firstState, 1)
+	var otherStream i32 = AcceptedStreamAddFon(&firstState, 80)
+	var laterStream i32 = AcceptedStreamAddFon(&firstState, 1)
+	test(dmsg.StreamAcceptNextFon(&firstState, 80), otherStream, "port 80 gets its stream")
+	test(dmsg.StreamAcceptNextFon(&firstState, 80), -1, "port 80 has no other stream")
+	test(dmsg.StreamAcceptNextFon(&firstState, 1), firstStream, "port 1 gets its first stream")
+	test(dmsg.StreamAcceptNextFon(&firstState, 1), laterStream, "port 1 gets its second stream")
+	test(dmsg.StreamAcceptNextFon(&secondState, 1), -1, "the second session has no stream")
+
+	// 255 is no yamux version.
+	var invalidFrame []ui8 = []ui8{255UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB, 0UB}
+	dmsg.SessionInputFeedFon(&firstState, invalidFrame)
+	test(dmsg.SessionFailedFof(&firstState), true, "an invalid frame fails the session")
+	test(dmsg.SessionFailedFof(&secondState), false, "the second session does not notice")
+	dmsg.SessionClientStartFon(&firstState, firstSecretKey, serverPublicKey)
+	test(dmsg.SessionFailedFof(&firstState), false, "a new start clears the failure")
+	test(dmsg.StreamPortListenedFof(&firstState, 1), true, "the listened port stays")
+	printf("session state ok\n")
+}
