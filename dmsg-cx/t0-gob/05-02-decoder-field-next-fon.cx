@@ -1,0 +1,25 @@
+package gob
+
+// DecoderFieldNextFon reads which field of struct type owner comes after field
+// last. more is false at the end of the struct.
+func DecoderFieldNextFon(state *GobDecoderState, owner i32, last i32) (field i32, name str, typeId i32, more bool) {
+	var delta i32 = ui64.i32(DecoderUintReadFon(state))
+	if delta == 0 || state.decoderFailed {
+		return
+	}
+	field = last + delta
+	var number i32
+	for i := 0; i < len(state.decoderFieldOwners); i++ {
+		if state.decoderFieldOwners[i] == owner {
+			number = number + 1
+			if number == field {
+				name = state.decoderFieldNames[i]
+				typeId = state.decoderFieldTypeIds[i]
+				more = true
+			}
+		}
+	}
+	if !more {
+		state.decoderFailed = true
+	}
+}

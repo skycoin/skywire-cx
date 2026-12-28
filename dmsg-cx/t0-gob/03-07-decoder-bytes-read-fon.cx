@@ -1,0 +1,15 @@
+package gob
+
+// DecoderBytesReadFon reads a length and that many bytes.
+func DecoderBytesReadFon(state *GobDecoderState) (value []ui8) {
+	var length ui64 = DecoderUintReadFon(state)
+	if state.decoderFailed || length > i32.ui64(state.decoderMessageEnd-state.decoderOffset) {
+		state.decoderFailed = true
+		return
+	}
+	var count i32 = ui64.i32(length)
+	for i := 0; i < count; i++ {
+		value = append(value, state.decoderInput[state.decoderOffset+i])
+	}
+	state.decoderOffset = state.decoderOffset + count
+}

@@ -1,0 +1,23 @@
+package gob
+
+// EncoderTypeStructDefineFon writes the message that defines struct type id
+// with its exported fields in struct order.
+func EncoderTypeStructDefineFon(state *GobEncoderState, name str, id i32, fieldNames []str, fieldTypeIds []i32) {
+	var body GobEncoderState
+	EncoderIntAppendFon(&body, i32.i64(-id))
+	EncoderUintAppendFon(&body, i32.ui64(TypeKindStruct))
+	EncoderUintAppendFon(&body, 1UL)
+	EncoderCommonTypeAppendFon(&body, name, id)
+	EncoderUintAppendFon(&body, 1UL)
+	EncoderUintAppendFon(&body, i32.ui64(len(fieldNames)))
+	for i := 0; i < len(fieldNames); i++ {
+		EncoderUintAppendFon(&body, 1UL)
+		EncoderStringAppendFon(&body, fieldNames[i])
+		EncoderUintAppendFon(&body, 1UL)
+		EncoderIntAppendFon(&body, i32.i64(fieldTypeIds[i]))
+		EncoderUintAppendFon(&body, 0UL)
+	}
+	EncoderUintAppendFon(&body, 0UL)
+	EncoderUintAppendFon(&body, 0UL)
+	EncoderBytesAppendFon(state, body.encoderBytes)
+}

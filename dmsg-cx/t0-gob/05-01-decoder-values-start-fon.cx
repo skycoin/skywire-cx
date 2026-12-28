@@ -1,0 +1,17 @@
+package gob
+
+// DecoderValuesStartFon reads the type definitions before the first value and
+// returns the type id of that value.
+func DecoderValuesStartFon(state *GobDecoderState) (typeId i32, started bool) {
+	for !state.decoderFailed {
+		typeId, started = DecoderMessageNextFon(state)
+		if !started || typeId >= 0 {
+			return
+		}
+		DecoderTypeDefineFon(state)
+		if !DecoderMessageFinishedFof(state) {
+			state.decoderFailed = true
+		}
+	}
+	started = false
+}

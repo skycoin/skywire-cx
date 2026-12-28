@@ -1,0 +1,8 @@
+package gob
+
+import "sys/string"
+
+// DecoderStringReadFon reads a string.
+func DecoderStringReadFon(state *GobDecoderState) (value str) {
+	value = string.StringOfBytes(DecoderBytesReadFon(state))
+}

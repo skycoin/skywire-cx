@@ -1,0 +1,18 @@
+package gob
+
+// DecoderUintReadFon reads what EncoderUintAppendFon writes.
+func DecoderUintReadFon(state *GobDecoderState) (value ui64) {
+	var first ui8 = DecoderByteReadFon(state)
+	if first < 128UB {
+		value = ui8.ui64(first)
+		return
+	}
+	var count i32 = 256 - ui8.i32(first)
+	if count > 8 {
+		state.decoderFailed = true
+		return
+	}
+	for i := 0; i < count; i++ {
+		value = value<<8UL | ui8.ui64(DecoderByteReadFon(state))
+	}
+}

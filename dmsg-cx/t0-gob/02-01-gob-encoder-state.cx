@@ -1,0 +1,6 @@
+package gob
+
+// GobEncoderState holds the gob bytes written so far.
+type GobEncoderState struct {
+	encoderBytes []ui8
+}

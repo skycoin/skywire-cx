@@ -1,0 +1,16 @@
+package gob
+
+// DecoderStartFon makes bytes the stream to read, with no types yet.
+func DecoderStartFon(state *GobDecoderState, bytes []ui8) {
+	state.decoderInput = bytes
+	state.decoderOffset = 0
+	state.decoderMessageEnd = len(bytes)
+	state.decoderFailed = false
+	state.decoderTypeIds = []i32{}
+	state.decoderTypeKinds = []i32{}
+	state.decoderTypeElements = []i32{}
+	state.decoderTypeKeys = []i32{}
+	state.decoderFieldOwners = []i32{}
+	state.decoderFieldNames = []str{}
+	state.decoderFieldTypeIds = []i32{}
+}

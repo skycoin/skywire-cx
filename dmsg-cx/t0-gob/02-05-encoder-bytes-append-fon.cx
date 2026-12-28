@@ -1,0 +1,10 @@
+package gob
+
+// EncoderBytesAppendFon writes the length, then the bytes. A byte slice, a
+// string and a whole message have this form.
+func EncoderBytesAppendFon(state *GobEncoderState, value []ui8) {
+	EncoderUintAppendFon(state, i32.ui64(len(value)))
+	for i := 0; i < len(value); i++ {
+		state.encoderBytes = append(state.encoderBytes, value[i])
+	}
+}

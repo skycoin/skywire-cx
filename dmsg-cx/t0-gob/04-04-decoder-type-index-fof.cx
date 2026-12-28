@@ -1,0 +1,11 @@
+package gob
+
+// DecoderTypeIndexFof returns the index of type id in the table, or -1.
+func DecoderTypeIndexFof(state *GobDecoderState, id i32) (index i32) {
+	index = -1
+	for i := 0; i < len(state.decoderTypeIds); i++ {
+		if state.decoderTypeIds[i] == id {
+			index = i
+		}
+	}
+}

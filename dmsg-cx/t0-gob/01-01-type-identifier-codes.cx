@@ -1,0 +1,11 @@
+package gob
+
+// The type ids gob predefines (encoding/gob type.go).
+const TypeIdBool i32 = 1
+const TypeIdInt i32 = 2
+const TypeIdUint i32 = 3
+const TypeIdFloat i32 = 4
+const TypeIdBytes i32 = 5
+const TypeIdString i32 = 6
+const TypeIdComplex i32 = 7
+const TypeIdInterface i32 = 8

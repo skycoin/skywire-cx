@@ -1,0 +1,12 @@
+package gob
+
+// DecoderIntReadFon reads a signed integer. The low bit says whether the rest
+// is complemented.
+func DecoderIntReadFon(state *GobDecoderState) (value i64) {
+	var bits ui64 = DecoderUintReadFon(state)
+	if bits&1UL == 1UL {
+		value = ui64.i64(^(bits >> 1UL))
+		return
+	}
+	value = ui64.i64(bits >> 1UL)
+}

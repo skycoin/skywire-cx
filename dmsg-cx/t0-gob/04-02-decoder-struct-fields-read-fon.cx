@@ -1,0 +1,26 @@
+package gob
+
+// DecoderStructFieldsReadFon reads the []fieldType of struct type owner.
+func DecoderStructFieldsReadFon(state *GobDecoderState, owner i32) {
+	var count i32 = ui64.i32(DecoderUintReadFon(state))
+	for i := 0; i < count && !state.decoderFailed; i++ {
+		var name str
+		var typeId i32
+		var field i32
+		var delta i32 = ui64.i32(DecoderUintReadFon(state))
+		for delta != 0 && !state.decoderFailed {
+			field = field + delta
+			if field == 1 {
+				name = DecoderStringReadFon(state)
+			} else if field == 2 {
+				typeId = i64.i32(DecoderIntReadFon(state))
+			} else {
+				state.decoderFailed = true
+			}
+			delta = ui64.i32(DecoderUintReadFon(state))
+		}
+		state.decoderFieldOwners = append(state.decoderFieldOwners, owner)
+		state.decoderFieldNames = append(state.decoderFieldNames, name)
+		state.decoderFieldTypeIds = append(state.decoderFieldTypeIds, typeId)
+	}
+}

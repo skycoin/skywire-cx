@@ -1,0 +1,11 @@
+package gob
+
+// DecoderByteReadFon reads one byte of the message.
+func DecoderByteReadFon(state *GobDecoderState) (value ui8) {
+	if state.decoderFailed || state.decoderOffset >= state.decoderMessageEnd {
+		state.decoderFailed = true
+		return
+	}
+	value = state.decoderInput[state.decoderOffset]
+	state.decoderOffset = state.decoderOffset + 1
+}

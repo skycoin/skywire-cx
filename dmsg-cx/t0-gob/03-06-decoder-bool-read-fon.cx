@@ -1,0 +1,6 @@
+package gob
+
+// DecoderBoolReadFon reads a boolean.
+func DecoderBoolReadFon(state *GobDecoderState) (value bool) {
+	value = DecoderUintReadFon(state) != 0UL
+}

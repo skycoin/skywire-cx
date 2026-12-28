@@ -1,0 +1,8 @@
+package gob
+
+import "sys/string"
+
+// EncoderStringAppendFon writes a string as its bytes.
+func EncoderStringAppendFon(state *GobEncoderState, value str) {
+	EncoderBytesAppendFon(state, string.BytesOfString(value))
+}

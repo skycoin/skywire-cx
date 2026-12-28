@@ -1,0 +1,11 @@
+package gob
+
+// The kinds of a defined type: the number of the field of wireType that holds
+// it (encoding/gob type.go).
+const TypeKindArray i32 = 1
+const TypeKindSlice i32 = 2
+const TypeKindStruct i32 = 3
+const TypeKindMap i32 = 4
+const TypeKindGobEncoder i32 = 5
+const TypeKindBinaryMarshaler i32 = 6
+const TypeKindTextMarshaler i32 = 7

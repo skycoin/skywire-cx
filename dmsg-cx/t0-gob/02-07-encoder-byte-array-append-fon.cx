@@ -1,0 +1,10 @@
+package gob
+
+// EncoderByteArrayAppendFon writes a [N]uint8 array, which gob sends element
+// by element as unsigned integers.
+func EncoderByteArrayAppendFon(state *GobEncoderState, value []ui8) {
+	EncoderUintAppendFon(state, i32.ui64(len(value)))
+	for i := 0; i < len(value); i++ {
+		EncoderUintAppendFon(state, ui8.ui64(value[i]))
+	}
+}
