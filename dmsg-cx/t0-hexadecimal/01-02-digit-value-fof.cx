@@ -1,0 +1,13 @@
+package hexadecimal
+
+// DigitValueFof returns the value of a digit in either case, or -1.
+func DigitValueFof(digit ui8) (value i32) {
+	value = -1
+	if digit >= 48UB && digit <= 57UB {
+		value = ui8.i32(digit - 48UB)
+	} else if digit >= 97UB && digit <= 102UB {
+		value = ui8.i32(digit-97UB) + 10
+	} else if digit >= 65UB && digit <= 70UB {
+		value = ui8.i32(digit-65UB) + 10
+	}
+}

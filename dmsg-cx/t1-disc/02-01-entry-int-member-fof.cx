@@ -1,0 +1,12 @@
+package disc
+
+import "json"
+
+// EntryIntMemberFof returns the integer member key of object, 0 when absent.
+func EntryIntMemberFof(documentState *json.JsonDocumentState, object i32, key str) (value i64, decoded bool) {
+	var member i32 = json.ObjectMemberFof(documentState, object, key)
+	decoded = true
+	if member >= 0 {
+		value, decoded = json.ValueIntFof(documentState, member)
+	}
+}

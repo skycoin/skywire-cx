@@ -1,0 +1,18 @@
+package hexadecimal
+
+// BytesOfDigitsFof decodes exactly byteCount bytes, two digits each. decoded
+// is false for another length or a character that is no digit.
+func BytesOfDigitsFof(digits []ui8, byteCount i32) (bytes []ui8, decoded bool) {
+	if len(digits) != byteCount*2 {
+		return
+	}
+	for i := 0; i < byteCount; i++ {
+		var high i32 = DigitValueFof(digits[2*i])
+		var low i32 = DigitValueFof(digits[2*i+1])
+		if high < 0 || low < 0 {
+			return
+		}
+		bytes = append(bytes, i32.ui8(high*16+low))
+	}
+	decoded = true
+}

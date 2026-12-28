@@ -1,6 +1,6 @@
 package main
 
-import "disc"
+import "hexadecimal"
 import "skychatdirect"
 import "sys/string"
 
@@ -16,13 +16,13 @@ func TerminalLineEnterFon(state *SkychatTerminalState, tickTimeUnixNanoseconds i
 	if string.ByteIndexOfFirstSubstring(lineText, "/to ") == 0 {
 		var publicKey []ui8
 		var publicKeyDecoded bool
-		publicKey, publicKeyDecoded = disc.PubKeyOfHex(string.BytesOfString(string.TrimSurroundingWhitespace(string.SubstringByByteRange(lineText, 4, string.ByteLength(lineText)))))
+		publicKey, publicKeyDecoded = hexadecimal.BytesOfDigitsFof(string.BytesOfString(string.TrimSurroundingWhitespace(string.SubstringByByteRange(lineText, 4, string.ByteLength(lineText)))), hexadecimal.PublicKeySize)
 		if !publicKeyDecoded {
 			TerminalLinePrintFon(&state.terminalState, "a public key has 66 hexadecimal digits")
 			return
 		}
 		state.terminalState.terminalPeerPublicKey = publicKey
-		TerminalLinePrintFon(&state.terminalState, sprintf("messages go to %s", disc.HexOfBytes(publicKey)))
+		TerminalLinePrintFon(&state.terminalState, sprintf("messages go to %s", hexadecimal.DigitsOfBytesFof(publicKey)))
 		return
 	}
 	if string.ByteLength(lineText) == 0 {

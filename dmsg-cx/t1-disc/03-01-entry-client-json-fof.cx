@@ -1,0 +1,21 @@
+package disc
+
+import "hexadecimal"
+import "sys/string"
+
+// EntryClientJsonFof writes a client entry as encoding/json does. The
+// signature covers the text without a signature.
+func EntryClientJsonFof(entry EntryDef, signature []ui8) (text str) {
+	text = sprintf("{\"version\":\"%s\",\"sequence\":%d,\"timestamp\":%d,\"static\":\"%s\",\"client\":{\"delegated_servers\":[", entry.entryVersion, entry.entrySequence, entry.entryTimestamp, hexadecimal.DigitsOfBytesFof(entry.entryPublicKey))
+	for i := 0; i < EntryDelegatedServerCountFof(entry); i++ {
+		if i > 0 {
+			text = string.Concatenation(text, ",")
+		}
+		text = string.Concatenation(text, sprintf("\"%s\"", hexadecimal.DigitsOfBytesFof(EntryDelegatedServerFof(entry, i))))
+	}
+	text = string.Concatenation(text, "]}")
+	if len(signature) > 0 {
+		text = string.Concatenation(text, sprintf(",\"signature\":\"%s\"", hexadecimal.DigitsOfBytesFof(signature)))
+	}
+	text = string.Concatenation(text, "}")
+}

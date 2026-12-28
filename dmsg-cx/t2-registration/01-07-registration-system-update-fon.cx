@@ -17,7 +17,7 @@ func RegistrationSystemUpdateFon(state *RegistrationState, sessionNumber i32, ti
 	}
 	if state.registrationStepCode == RegistrationStepWaiting {
 		if tickTimeMilliseconds >= state.registrationNextTimeMilliseconds {
-			RegistrationExchangeStartFon(state, RegistrationStepLookup, http.RequestGetFof("dmsg", disc.EntryPath(dmsg.SessionLocalPK())), tickTimeMilliseconds)
+			RegistrationExchangeStartFon(state, RegistrationStepLookup, http.RequestGetFof("dmsg", disc.EntryPathFof(dmsg.SessionLocalPK())), tickTimeMilliseconds)
 		}
 		return
 	}
@@ -33,11 +33,11 @@ func RegistrationSystemUpdateFon(state *RegistrationState, sessionNumber i32, ti
 			RegistrationEntrySendFon(state, 0L, tickTimeUnixNanoseconds, tickTimeMilliseconds)
 			return
 		}
-		var entry disc.Entry
+		var entry disc.EntryDef
 		var entryDecoded bool
-		entry, entryDecoded = disc.EntryParse(bodyBytes)
+		entry, entryDecoded = disc.EntryParseFof(bodyBytes)
 		if state.registrationResponseStatus == 200 && entryDecoded {
-			RegistrationEntrySendFon(state, entry.Sequence + 1L, tickTimeUnixNanoseconds, tickTimeMilliseconds)
+			RegistrationEntrySendFon(state, entry.entrySequence + 1L, tickTimeUnixNanoseconds, tickTimeMilliseconds)
 			return
 		}
 	}

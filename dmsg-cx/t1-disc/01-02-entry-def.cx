@@ -1,0 +1,15 @@
+package disc
+
+// EntryDef is the part of disc.Entry a client uses. entryDelegatedServers
+// holds the public keys of the servers one after the other.
+type EntryDef struct {
+	entryVersion           str
+	entrySequence          i64
+	entryTimestamp         i64
+	entryPublicKey         []ui8
+	entryProtocol          str
+	entryDelegatedServers  []ui8
+	entryServerPresent     bool
+	entryServerAddress     str
+	entryAvailableSessions i64
+}

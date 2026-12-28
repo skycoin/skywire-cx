@@ -1,5 +1,6 @@
 package skychatdirect
 
+import "hexadecimal"
 import "sys/cipher"
 import "sys/string"
 
@@ -11,12 +12,5 @@ func MessageIdentifierTextFof(peerPublicKey []ui8, messageNumber i32, tickTimeUn
 	for byteIndex := 0; byteIndex < len(peerPublicKey); byteIndex++ {
 		hashedBytes = append(hashedBytes, peerPublicKey[byteIndex])
 	}
-	var hashBytes []ui8 = cipher.Sha256OfBytes(hashedBytes)
-	var hexadecimalDigits []ui8 = string.BytesOfString("0123456789abcdef")
-	var identifierBytes []ui8
-	for byteIndex := 0; byteIndex < 8; byteIndex++ {
-		identifierBytes = append(identifierBytes, hexadecimalDigits[ui8.i32(hashBytes[byteIndex] / 16UB)])
-		identifierBytes = append(identifierBytes, hexadecimalDigits[ui8.i32(hashBytes[byteIndex] % 16UB)])
-	}
-	messageIdentifierText = string.StringOfBytes(identifierBytes)
+	messageIdentifierText = string.SubstringByByteRange(hexadecimal.DigitsOfBytesFof(cipher.Sha256OfBytes(hashedBytes)), 0, 16)
 }

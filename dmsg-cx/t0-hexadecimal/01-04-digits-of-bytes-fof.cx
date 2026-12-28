@@ -1,0 +1,14 @@
+package hexadecimal
+
+import "sys/string"
+
+// DigitsOfBytesFof returns bytes in lower case, as cipher.PubKey.String does.
+func DigitsOfBytesFof(bytes []ui8) (digitsText str) {
+	var digits []ui8 = string.BytesOfString("0123456789abcdef")
+	var out []ui8
+	for i := 0; i < len(bytes); i++ {
+		out = append(out, digits[ui8.i32(bytes[i]/16UB)])
+		out = append(out, digits[ui8.i32(bytes[i]%16UB)])
+	}
+	digitsText = string.StringOfBytes(out)
+}

@@ -1,0 +1,12 @@
+package disc
+
+import "json"
+
+// EntryParseFof reads the body of an entry lookup.
+func EntryParseFof(body []ui8) (entry EntryDef, decoded bool) {
+	var documentState json.JsonDocumentState
+	if !json.DocumentParseFon(&documentState, body) {
+		return
+	}
+	entry, decoded = EntryOfValueFof(&documentState, 0)
+}
