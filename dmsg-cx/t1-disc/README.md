@@ -1,14 +1,14 @@
-# dmsg-cx/disc
+# dmsg-cx/t1-disc
 
 This folder ports the client side of dmsg discovery, skywire's
 `pkg/dmsg/disc`: looking up the entry of a public key and the list of
 available servers. It needs two small packages beside it.
 
-- `dmsg-cx/http/http.cx` is the CX package `http`: a GET request and the
+- `dmsg-cx/t0-http/http.cx` is the CX package `http`: a GET request and the
   parse of an HTTP/1.1 response with a Content-Length, chunked, or ended
   by the close. It works on bytes, so the same code reads a response from
   TCP or from a dmsg stream.
-- `dmsg-cx/json/json.cx` is the CX package `json`, which splits a JSON
+- `dmsg-cx/t0-json/json.cx` is the CX package `json`, which splits a JSON
   document into a table of values and looks them up.
 - `disc.cx` is the CX package `disc`: the endpoint paths and the `Entry`
   fields a client uses.
@@ -26,7 +26,7 @@ available servers. It needs two small packages beside it.
 
 - `tests/test-disc-vectors.cx` parses raw responses of Go's `net/http`
   server, chunked and with a Content-Length, and a JSON string with every
-  escape `encoding/json` makes. The vectors are in `dmsg-cx/dmsg/tests`.
+  escape `encoding/json` makes. The vectors are in `dmsg-cx/t1-dmsg/tests`.
 - `tests/interop.sh` runs skywire's dmsg discovery API with an in-memory
   store on localhost, registers two servers and a client with skywire's
   disc client, and compares what the Go client reads back with what

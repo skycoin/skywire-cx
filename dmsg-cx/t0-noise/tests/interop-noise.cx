@@ -1,8 +1,8 @@
 // The interop test over TCP: a CX noise peer against skywire's Go one
-// (dmsg-cx/noise/oracle). Run by interop.sh:
+// (dmsg-cx/t0-noise/oracle). Run by interop.sh:
 //
-//	cx --enable=cipher,net noise.cx noise-vectors.cx interop-noise.cx ++initiate PORT
-//	cx --enable=cipher,net noise.cx noise-vectors.cx interop-noise.cx ++respond 0
+//	cx --enable=cipher,net <noise> noise-vectors.cx interop-noise.cx ++initiate PORT
+//	cx --enable=cipher,net <noise> noise-vectors.cx interop-noise.cx ++respond 0
 //
 // The initiator sends three payloads and checks each echo. The responder
 // echoes every payload until the initiator closes. Both use the fixed static

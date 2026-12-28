@@ -1,7 +1,7 @@
 // The discovery lookups of a dmsg client over HTTP, run by interop.sh
 // against skywire's Go dmsg discovery:
 //
-//	cx --enable=net json.cx http.cx disc.cx disc-lookup.cx ++HOST ++PORT ++PK...
+//	cx --enable=cipher,net <json, http and disc> disc-lookup.cx ++HOST ++PORT ++PK...
 //
 // It looks up the entry of each PK, then the available servers, and prints
 // each result as a line the Go oracle prints the same way. With no PK it

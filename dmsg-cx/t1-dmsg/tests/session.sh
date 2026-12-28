@@ -17,7 +17,7 @@ root=$(cd "$here/../../.." && pwd)
 if [ -z "${SESSION_ORACLE:-}" ]; then
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
-	(cd "$root/dmsg-cx/dmsg/oracle" && GOWORK=off go build -o "$work/oracle" .)
+	(cd "$root/dmsg-cx/t1-dmsg/oracle" && GOWORK=off go build -o "$work/oracle" .)
 	export SESSION_ORACLE="$work/oracle" CX="$cx"
 	if [ "$mode" = session ] && command -v ip >/dev/null && unshare -rn true 2>/dev/null; then
 		echo "running in a network namespace"
@@ -43,10 +43,7 @@ cx_sk=$(sed -n 's/^cx-sk //p' "$work/go.log")
 [ -n "$cx_sk" ] || { cat "$work/go.log"; exit 1; }
 d=$root/dmsg-cx
 "$cx" --enable=cipher,net,clock \
-	"$d/noise/noise.cx" "$d/noise/noise-kk.cx" "$d/noise/noise-transport.cx" \
-	"$d/gob/gob-encoder.cx" "$d/gob/gob-decoder.cx" "$d/yamux/yamux.cx" \
-	"$d/json/json.cx" "$d/http/http.cx" "$d/disc/disc.cx" \
-	"$d/dmsg/objects.cx" "$d/dmsg/request.cx" "$d/dmsg/response.cx" "$d/dmsg/session.cx" "$d/dmsg/stream.cx" "$d/dmsg/stream-accept.cx" \
+	"$d"/t0-*/*.cx "$d"/t1-*/*.cx \
 	"$here/session-dial.cx" ++127.0.0.1 "++$port" "++$cx_sk" "++$echo_pk" ++80 >"$work/cx.log" 2>&1 || { cat "$work/cx.log"; sed 's/^/go: /' "$work/go.log"; exit 1; }
 grep -v '^warning: object model' "$work/cx.log"
 sleep 0.5

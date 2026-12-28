@@ -1,8 +1,8 @@
 // The vector test: CX makes the handshake messages, transport keys and
 // frames of noise-vectors.cx, which skywire's Go code made with the same
-// fixed keys (dmsg-cx/noise/oracle). Run from the repository root:
+// fixed keys (dmsg-cx/t0-noise/oracle). Run from the repository root:
 //
-//	cx --enable=cipher dmsg-cx/noise/noise.cx dmsg-cx/noise/tests/noise-vectors.cx dmsg-cx/noise/tests/test-noise-vectors.cx
+//	cx --enable=cipher dmsg-cx/t0-noise/*.cx dmsg-cx/t0-noise/tests/noise-vectors.cx dmsg-cx/t0-noise/tests/test-noise-vectors.cx
 package main
 
 import "noise"

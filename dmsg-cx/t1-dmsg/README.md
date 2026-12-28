@@ -1,8 +1,8 @@
-# dmsg-cx/dmsg
+# dmsg-cx/t1-dmsg
 
 This folder ports the dmsg session protocol, skywire's `pkg/dmsg/dmsg`, to
 CX. It starts with the signed objects a client sends and reads on each
-stream. The gob encoding they use is in `dmsg-cx/gob`.
+stream. The gob encoding they use is in `dmsg-cx/t0-gob`.
 
 The oracle is skywire at `v1.3.115-0.20261129130718-b1c5199388f8`, pinned
 in `oracle/go.mod`.
@@ -15,7 +15,7 @@ in `oracle/go.mod`.
 - `session.cx` and `stream.cx` are the client session in the same package:
   the XK handshake with a dmsg server, yamux over the connection, and the
   streams a client dials through the server.
-- `../gob/gob-encoder.cx` and `../gob/gob-decoder.cx` are the CX package
+- `../t0-gob/gob-encoder.cx` and `../t0-gob/gob-decoder.cx` are the CX package
   `gob`, the part of Go's `encoding/gob` the objects use.
 - `oracle/` is a Go program that runs skywire's own `pkg/dmsg/dmsg`. It
   prints the vectors and verifies the objects CX signs.

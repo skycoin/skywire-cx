@@ -11,7 +11,7 @@ root=$(cd "$here/../../.." && pwd)
 if [ -z "${DISCOVERY_ORACLE:-}" ]; then
 	work=$(mktemp -d)
 	trap 'rm -rf "$work"' EXIT
-	(cd "$root/dmsg-cx/dmsg/oracle" && GOWORK=off go build -o "$work/oracle" .)
+	(cd "$root/dmsg-cx/t1-dmsg/oracle" && GOWORK=off go build -o "$work/oracle" .)
 	export DISCOVERY_ORACLE="$work/oracle" CX="$cx"
 	if command -v ip >/dev/null && unshare -rn true 2>/dev/null; then
 		echo "running in a network namespace"
@@ -36,7 +36,7 @@ keys=$(sed -n 's/^keys //p' "$work/go.log")
 args=""
 for key in $keys; do args="$args ++$key"; done
 # shellcheck disable=SC2086
-"$cx" --enable=net "$root/dmsg-cx/json/json.cx" "$root/dmsg-cx/http/http.cx" "$root/dmsg-cx/disc/disc.cx" "$here/disc-lookup.cx" ++127.0.0.1 "++$port" $args >"$work/cx.log" 2>&1 || { cat "$work/cx.log"; exit 1; }
+"$cx" --enable=cipher,net "$root"/dmsg-cx/t0-json/*.cx "$root"/dmsg-cx/t0-http/*.cx "$root"/dmsg-cx/t1-disc/*.cx "$here/disc-lookup.cx" ++127.0.0.1 "++$port" $args >"$work/cx.log" 2>&1 || { cat "$work/cx.log"; exit 1; }
 grep -v '^warning: object model' "$work/cx.log"
 sed -n 's/^expect //p' "$work/go.log" | sort >"$work/want"
 grep -E '^(lookup|available|error) ' "$work/cx.log" | sort >"$work/got"

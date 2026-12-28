@@ -1,4 +1,4 @@
-# dmsg-cx/noise
+# dmsg-cx/t0-noise
 
 This folder ports the noise layer of dmsg, skywire's `pkg/dmsg/noise`, to CX.
 A dmsg client session and a dmsg server session both start with this

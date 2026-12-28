@@ -2,7 +2,7 @@
 // keys and the frames of the KK handshake a dmsg stream runs, as skywire's
 // Go code made them with the same fixed keys. Run from the repository root:
 //
-//	cx --enable=cipher dmsg-cx/noise/noise.cx dmsg-cx/noise/noise-kk.cx dmsg-cx/noise/tests/noise-vectors.cx dmsg-cx/noise/tests/test-noise-kk.cx
+//	cx --enable=cipher dmsg-cx/t0-noise/*.cx dmsg-cx/t0-noise/tests/noise-vectors.cx dmsg-cx/t0-noise/tests/test-noise-kk.cx
 package main
 
 import "noise"

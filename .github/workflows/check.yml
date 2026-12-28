@@ -17,8 +17,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     env:
-      # The skycoin-cx commit cx is built from, the one the Skychat client was tested with.
-      SKYCOIN_CX_REF: a3443709623eadb5e0e9c7c3bc6c6f2335a86fe9
+      # The skycoin-cx commit cx is built from.
+      SKYCOIN_CX_REF: ace4d94a6339883190caa3648f2ed4812dac13f5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
