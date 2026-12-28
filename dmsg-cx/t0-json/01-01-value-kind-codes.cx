@@ -1,0 +1,10 @@
+package json
+
+// The kinds of a JSON value (https://www.rfc-editor.org/rfc/rfc8259).
+const ValueKindObject i32 = 1
+const ValueKindArray i32 = 2
+const ValueKindString i32 = 3
+const ValueKindNumber i32 = 4
+const ValueKindTrue i32 = 5
+const ValueKindFalse i32 = 6
+const ValueKindNull i32 = 7

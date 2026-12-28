@@ -1,0 +1,13 @@
+package json
+
+// HexadecimalDigitValueFof returns the value of a digit, or -1.
+func HexadecimalDigitValueFof(c ui8) (value i32) {
+	value = -1
+	if c >= 48UB && c <= 57UB {
+		value = ui8.i32(c - 48UB)
+	} else if c >= 97UB && c <= 102UB {
+		value = ui8.i32(c-97UB) + 10
+	} else if c >= 65UB && c <= 70UB {
+		value = ui8.i32(c-65UB) + 10
+	}
+}

@@ -1,0 +1,16 @@
+package json
+
+// DocumentParseFon tells whether text is one JSON value with only white space
+// around it. Value 0 is then the top value.
+func DocumentParseFon(state *JsonDocumentState, text []ui8) (parsed bool) {
+	state.documentText = text
+	state.documentOffset = 0
+	state.documentFailed = false
+	state.valueKinds = []i32{}
+	state.valueStarts = []i32{}
+	state.valueEnds = []i32{}
+	state.valueNexts = []i32{}
+	DocumentValueParseFon(state, 0)
+	DocumentSpaceSkipFon(state)
+	parsed = !state.documentFailed && state.documentOffset == len(state.documentText)
+}

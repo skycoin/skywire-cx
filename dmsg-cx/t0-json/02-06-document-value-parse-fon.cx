@@ -1,0 +1,98 @@
+package json
+
+// DocumentValueParseFon parses one value and its members. depth bounds the
+// nesting.
+func DocumentValueParseFon(state *JsonDocumentState, depth i32) {
+	if state.documentFailed {
+		return
+	}
+	if depth > 64 {
+		state.documentFailed = true
+		return
+	}
+	var c ui8 = DocumentByteNextFon(state)
+	var index i32
+	if c == 123UB || c == 91UB {
+		var object bool = c == 123UB
+		if object {
+			index = DocumentValueAddFon(state, ValueKindObject, state.documentOffset)
+		} else {
+			index = DocumentValueAddFon(state, ValueKindArray, state.documentOffset)
+		}
+		state.documentOffset = state.documentOffset + 1
+		var close ui8 = 93UB
+		if object {
+			close = 125UB
+		}
+		if DocumentByteNextFon(state) == close {
+			state.documentOffset = state.documentOffset + 1
+		} else {
+			var more bool = true
+			for more && !state.documentFailed {
+				if object {
+					if DocumentByteNextFon(state) != 34UB {
+						state.documentFailed = true
+						return
+					}
+					DocumentValueParseFon(state, depth + 1)
+					if DocumentByteNextFon(state) != 58UB {
+						state.documentFailed = true
+						return
+					}
+					state.documentOffset = state.documentOffset + 1
+				}
+				DocumentValueParseFon(state, depth + 1)
+				c = DocumentByteNextFon(state)
+				state.documentOffset = state.documentOffset + 1
+				if c == close {
+					more = false
+				} else if c != 44UB {
+					state.documentFailed = true
+				}
+			}
+		}
+		state.valueEnds[index] = state.documentOffset
+		state.valueNexts[index] = len(state.valueEnds)
+		return
+	}
+	if c == 34UB {
+		index = DocumentValueAddFon(state, ValueKindString, state.documentOffset+1)
+		state.documentOffset = state.documentOffset + 1
+		for state.documentOffset < len(state.documentText) && state.documentText[state.documentOffset] != 34UB {
+			if state.documentText[state.documentOffset] == 92UB {
+				state.documentOffset = state.documentOffset + 1
+			}
+			state.documentOffset = state.documentOffset + 1
+		}
+		if state.documentOffset >= len(state.documentText) {
+			state.documentFailed = true
+			return
+		}
+		state.valueEnds[index] = state.documentOffset
+		state.documentOffset = state.documentOffset + 1
+		return
+	}
+	if c == 45UB || c >= 48UB && c <= 57UB {
+		index = DocumentValueAddFon(state, ValueKindNumber, state.documentOffset)
+		state.documentOffset = state.documentOffset + 1
+		for state.documentOffset < len(state.documentText) && NumberByteFof(state.documentText[state.documentOffset]) {
+			state.documentOffset = state.documentOffset + 1
+		}
+		state.valueEnds[index] = state.documentOffset
+		return
+	}
+	if c == 116UB {
+		index = DocumentValueAddFon(state, ValueKindTrue, state.documentOffset)
+		DocumentLiteralTakeFon(state, "true")
+	} else if c == 102UB {
+		index = DocumentValueAddFon(state, ValueKindFalse, state.documentOffset)
+		DocumentLiteralTakeFon(state, "false")
+	} else if c == 110UB {
+		index = DocumentValueAddFon(state, ValueKindNull, state.documentOffset)
+		DocumentLiteralTakeFon(state, "null")
+	} else {
+		state.documentFailed = true
+		return
+	}
+	state.valueEnds[index] = state.documentOffset
+}

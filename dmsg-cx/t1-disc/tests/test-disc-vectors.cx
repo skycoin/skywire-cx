@@ -68,10 +68,11 @@ func main() { global vectorMismatchCount
 	status, body, complete, failed = http.ResponseParse(bytesPrefix(length, 20), false)
 	boolCheck("cut status line waits for more", !complete && !failed)
 
-	boolCheck("escaped document parses", json.DocumentParse(dmsgvectors.JsonEscapedDocument()))
-	vectorCheck("json_escaped_value", json.ValueBytes(json.ObjectMember(0, "s")), dmsgvectors.JsonEscapedValue())
-	boolCheck("a missing member is -1", json.ObjectMember(0, "t") == -1)
-	boolCheck("objects without brackets do not parse", !json.DocumentParse(dmsgvectors.HttpResponseChunkedBody()))
+	var documentState json.JsonDocumentState
+	boolCheck("escaped document parses", json.DocumentParseFon(&documentState, dmsgvectors.JsonEscapedDocument()))
+	vectorCheck("json_escaped_value", json.ValueBytesFof(&documentState, json.ObjectMemberFof(&documentState, 0, "s")), dmsgvectors.JsonEscapedValue())
+	boolCheck("a missing member is -1", json.ObjectMemberFof(&documentState, 0, "t") == -1)
+	boolCheck("objects without brackets do not parse", !json.DocumentParseFon(&documentState, dmsgvectors.HttpResponseChunkedBody()))
 
 	printf("%d mismatches\n", vectorMismatchCount)
 	test(vectorMismatchCount, 0, "the discovery client reads Go's HTTP and JSON")

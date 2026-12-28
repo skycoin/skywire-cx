@@ -12,6 +12,7 @@ package main
 import "disc"
 import "dmsg"
 import "http"
+import "json"
 import "sys/cipher"
 import "sys/net"
 import "sys/os"
@@ -62,10 +63,11 @@ func bodyPrint(path str, body []ui8) {
 	var parsed bool
 	var entry disc.Entry
 	if string.EqualityByByteValue(path, disc.AvailableServersPath) {
-		count, parsed = disc.EntryListParse(body)
+		var documentState json.JsonDocumentState
+		count, parsed = disc.EntryListParse(&documentState, body)
 		printf("available servers: %d\n", count)
 		for i := 0; i < count; i++ {
-			entry, parsed = disc.EntryListAt(i)
+			entry, parsed = disc.EntryListAt(&documentState, i)
 			printf("server %s %s sessions %d\n", disc.HexOfBytes(entry.Static), entry.ServerAddress, entry.AvailableSessions)
 		}
 		return

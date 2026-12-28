@@ -1,0 +1,19 @@
+package json
+
+import "sys/string"
+
+// ObjectMemberFof returns the value of key in an object, or -1.
+func ObjectMemberFof(state *JsonDocumentState, index i32, key str) (member i32) {
+	member = -1
+	if ValueKindFof(state, index) != ValueKindObject {
+		return
+	}
+	var keyIndex i32 = index + 1
+	for keyIndex < state.valueNexts[index] {
+		var valueIndex i32 = keyIndex + 1
+		if member < 0 && string.EqualityByByteValue(ValueStringFof(state, keyIndex), key) {
+			member = valueIndex
+		}
+		keyIndex = state.valueNexts[valueIndex]
+	}
+}

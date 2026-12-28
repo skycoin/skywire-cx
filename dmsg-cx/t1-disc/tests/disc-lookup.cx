@@ -10,6 +10,7 @@ package main
 
 import "disc"
 import "http"
+import "json"
 import "sys/net"
 import "sys/os"
 import "sys/string"
@@ -146,13 +147,14 @@ func main() {
 		failures = failures + 1
 	} else {
 		var count i32
-		count, decoded = disc.EntryListParse(body)
+		var documentState json.JsonDocumentState
+		count, decoded = disc.EntryListParse(&documentState, body)
 		if !decoded {
 			printf("available servers did not decode\n")
 			failures = failures + 1
 		}
 		for i := 0; i < count; i++ {
-			entry, decoded = disc.EntryListAt(i)
+			entry, decoded = disc.EntryListAt(&documentState, i)
 			if decoded {
 				entryLine("available", entry)
 			} else {

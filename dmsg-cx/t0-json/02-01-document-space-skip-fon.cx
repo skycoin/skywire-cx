@@ -1,0 +1,12 @@
+package json
+
+// DocumentSpaceSkipFon moves the offset past white space.
+func DocumentSpaceSkipFon(state *JsonDocumentState) {
+	for state.documentOffset < len(state.documentText) {
+		var c ui8 = state.documentText[state.documentOffset]
+		if c != 32UB && c != 9UB && c != 10UB && c != 13UB {
+			return
+		}
+		state.documentOffset = state.documentOffset + 1
+	}
+}

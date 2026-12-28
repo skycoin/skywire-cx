@@ -6,12 +6,13 @@ import "sys/string"
 // EnvelopeOfPayloadFof reads a received payload as ParseEnvelope and
 // decodeInbound of skywire do. A payload that is no envelope is plain text.
 func EnvelopeOfPayloadFof(payloadBytes []ui8) (envelope EnvelopeDef) {
+	var documentState json.JsonDocumentState
 	envelope.envelopeTypeCode = EnvelopeTypeText
-	if !json.DocumentParse(payloadBytes) || json.ValueKind(0) != json.KindObject {
+	if !json.DocumentParseFon(&documentState, payloadBytes) || json.ValueKindFof(&documentState, 0) != json.ValueKindObject {
 		envelope.messageBodyText = string.StringOfBytes(payloadBytes)
 		return
 	}
-	var typeName str = json.ValueString(json.ObjectMember(0, "type"))
+	var typeName str = json.ValueStringFof(&documentState, json.ObjectMemberFof(&documentState, 0, "type"))
 	if string.EqualityByByteValue(typeName, "chat-msg") {
 		envelope.envelopeTypeCode = EnvelopeTypeMessage
 	} else if string.EqualityByByteValue(typeName, "chat-ack") {
@@ -27,8 +28,8 @@ func EnvelopeOfPayloadFof(payloadBytes []ui8) (envelope EnvelopeDef) {
 		envelope.messageBodyText = string.StringOfBytes(payloadBytes)
 		return
 	}
-	envelope.messageIdentifierText = json.ValueString(json.ObjectMember(0, "id"))
-	envelope.messageBodyText = json.ValueString(json.ObjectMember(0, "body"))
-	envelope.receiptRequested = json.ValueTrue(json.ObjectMember(0, "ack"))
-	envelope.repliedMessageIdentifierText = json.ValueString(json.ObjectMember(0, "reply_to"))
+	envelope.messageIdentifierText = json.ValueStringFof(&documentState, json.ObjectMemberFof(&documentState, 0, "id"))
+	envelope.messageBodyText = json.ValueStringFof(&documentState, json.ObjectMemberFof(&documentState, 0, "body"))
+	envelope.receiptRequested = json.ValueTrueFof(&documentState, json.ObjectMemberFof(&documentState, 0, "ack"))
+	envelope.repliedMessageIdentifierText = json.ValueStringFof(&documentState, json.ObjectMemberFof(&documentState, 0, "reply_to"))
 }

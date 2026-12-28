@@ -1,0 +1,19 @@
+package json
+
+// ArrayElementFof returns the element at position of an array, or -1.
+func ArrayElementFof(state *JsonDocumentState, index i32, position i32) (element i32) {
+	element = -1
+	if ValueKindFof(state, index) != ValueKindArray {
+		return
+	}
+	var current i32 = index + 1
+	var count i32
+	for current < state.valueNexts[index] {
+		if count == position {
+			element = current
+			return
+		}
+		count = count + 1
+		current = state.valueNexts[current]
+	}
+}

@@ -1,0 +1,16 @@
+package json
+
+// JsonDocumentState is one parsed document. Its values are in document order,
+// one index per value in each slice of the table.
+type JsonDocumentState struct {
+	documentText   []ui8
+	documentOffset i32
+	documentFailed bool
+
+	// The members of a container follow it, and valueNexts is the index after
+	// the last one. The range of a string leaves out its quotes.
+	valueKinds  []i32
+	valueStarts []i32
+	valueEnds   []i32
+	valueNexts  []i32
+}
