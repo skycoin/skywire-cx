@@ -14,7 +14,13 @@ func SessionInputFeedFon(state *YamuxState, bytes []ui8) {
 		if len(input)-offset >= FrameHeaderSize {
 			var size i32 = FrameHeaderSize
 			if ui8.i32(input[offset+1]) == FrameTypeData {
-				size = FrameHeaderSize + Uint32OfBytesFof(input, offset+8)
+				var dataSize i32 = Uint32OfBytesFof(input, offset+8)
+				// 2^31 and more is negative here. No sender may exceed the window.
+				if dataSize < 0 || dataSize > StreamWindowSize {
+					state.sessionFailed = true
+					return
+				}
+				size = FrameHeaderSize + dataSize
 			}
 			if len(input)-offset >= size {
 				FrameTakeFon(state, input, offset)

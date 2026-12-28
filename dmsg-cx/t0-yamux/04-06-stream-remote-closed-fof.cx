@@ -3,5 +3,10 @@ package yamux
 // StreamRemoteClosedFof tells whether the server closed or reset the stream.
 func StreamRemoteClosedFof(state *YamuxState, id i32) (closed bool) {
 	var index i32 = StreamIndexFof(state, id)
-	closed = index < 0 || state.streamDefs[index].streamRemoteClosed
+	if index < 0 {
+		// Not one || expression, because cx reads its right side first.
+		closed = true
+		return
+	}
+	closed = state.streamDefs[index].streamRemoteClosed
 }

@@ -95,6 +95,17 @@ func main() { global vectorMismatchCount
 	yamux.SessionInputFeedFon(&yamuxState, flood)
 	boolCheck("data past the window fails the session", yamuxState.sessionFailed)
 
+	// Lengths past the window fail at the header, also those that are
+	// negative as i32.
+	for i := 0; i < 3; i++ {
+		var lengths []i32 = []i32{yamux.StreamWindowSize + 1, 2147483647, -16}
+		yamux.SessionStartFon(&yamuxState)
+		stream = yamux.StreamOpenFon(&yamuxState)
+		yamux.SessionInputFeedFon(&yamuxState, yamux.FrameHeaderBytesFof(yamux.FrameTypeData, 0, stream, lengths[i]))
+		boolCheck(sprintf("data length %d fails the session", lengths[i]), yamuxState.sessionFailed)
+	}
+	boolCheck("a stream that does not exist is closed", yamux.StreamRemoteClosedFof(&yamuxState, 99))
+
 	// Reading half the window credits it back.
 	yamux.SessionStartFon(&yamuxState)
 	stream = yamux.StreamOpenFon(&yamuxState)
