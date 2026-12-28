@@ -1,0 +1,16 @@
+package dmsg
+
+// StreamResponseDef answers a stream request.
+type StreamResponseDef struct {
+	responseRequestHash  []ui8
+	responseAccepted     bool
+	responseIp           []ui8
+	responseGeoCountry   str
+	responseGeoRegion    str
+	responseGeoLatitude  f64
+	responseGeoLongitude f64
+	responseErrorCode    ui64
+	responseNoiseMessage []ui8
+	responseTimestamp    i64
+	responseRawBytes     []ui8
+}

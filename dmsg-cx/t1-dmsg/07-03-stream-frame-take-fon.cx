@@ -1,0 +1,27 @@
+package dmsg
+
+import "noise"
+
+// StreamFrameTakeFon opens the next KK frame of an accepted stream.
+func StreamFrameTakeFon(state *DmsgSessionState, stream i32) (taken bool) {
+	var body []ui8
+	body, taken = StreamRawFrameTakeFon(state, stream)
+	if !taken {
+		return
+	}
+	var handshake noise.HandshakeState = state.streamDefs[stream].streamHandshake
+	var payload []ui8
+	var opened bool
+	payload, opened = noise.TransportOpenFon(&handshake, body)
+	state.streamDefs[stream].streamHandshake = handshake
+	if !opened {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		taken = false
+		return
+	}
+	var plain []ui8 = state.streamDefs[stream].streamPlainBytes
+	for i := 0; i < len(payload); i++ {
+		plain = append(plain, payload[i])
+	}
+	state.streamDefs[stream].streamPlainBytes = plain
+}

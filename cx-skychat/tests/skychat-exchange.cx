@@ -19,6 +19,7 @@ import "sys/string"
 import "sys/time"
 
 type SkychatExchangeState struct {
+	sessionState dmsg.DmsgSessionState
 	linkState dmsglink.LinkState
 	registrationState dmsgregistration.RegistrationState
 	skychatDirectState skychatdirect.SkychatDirectState
@@ -66,12 +67,12 @@ func MessageArrivedFof(state *SkychatExchangeState, peerPublicKey []ui8, text st
 }
 
 func SystemsUpdateFon(state *SkychatExchangeState) {
-	var tickTimeMilliseconds i64 = dmsglink.LinkSystemUpdateFon(&state.linkState, 100)
+	var tickTimeMilliseconds i64 = dmsglink.LinkSystemUpdateFon(&state.linkState, &state.sessionState, 100)
 	if state.linkState.linkStatusCode == dmsglink.LinkStatusEstablished {
-		dmsgregistration.RegistrationSystemUpdateFon(&state.registrationState, state.linkState.linkEstablishedCount, time.UnixNano(), tickTimeMilliseconds)
-		skychatdirect.SkychatDirectSystemUpdateFon(&state.skychatDirectState, state.linkState.linkEstablishedCount, time.UnixNano(), tickTimeMilliseconds)
+		dmsgregistration.RegistrationSystemUpdateFon(&state.registrationState, &state.sessionState, state.linkState.linkEstablishedCount, time.UnixNano(), tickTimeMilliseconds)
+		skychatdirect.SkychatDirectSystemUpdateFon(&state.skychatDirectState, &state.sessionState, state.linkState.linkEstablishedCount, time.UnixNano(), tickTimeMilliseconds)
 	}
-	dmsglink.LinkSystemSendFon(&state.linkState)
+	dmsglink.LinkSystemSendFon(&state.linkState, &state.sessionState)
 }
 
 func RegistrationWaitFon(state *SkychatExchangeState) {
@@ -96,7 +97,7 @@ func main() {
 	state.registrationState.registrationDiscoveryPublicKey = ArgumentPublicKeyFof(3)
 	var echoPublicKey []ui8 = ArgumentPublicKeyFof(4)
 	var callerPublicKey []ui8 = ArgumentPublicKeyFof(5)
-	dmsg.StreamListen(skychatdirect.SkychatPort)
+	dmsg.StreamListenFon(&state.sessionState, skychatdirect.SkychatPort)
 	printf("cx key %s on the server %s\n", hexadecimal.DigitsOfBytesFof(publicKey), ArgumentTextFof(0))
 
 	RegistrationWaitFon(&state)

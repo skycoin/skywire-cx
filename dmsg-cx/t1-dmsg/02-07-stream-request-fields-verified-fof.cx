@@ -1,0 +1,7 @@
+package dmsg
+
+// StreamRequestFieldsVerifiedFof checks all but the signature
+// (StreamRequest.verifyFields).
+func StreamRequestFieldsVerifiedFof(request StreamRequestDef, lastTimestamp i64) (verified bool) {
+	verified = !BytesZeroFof(request.requestSourceAddress.addressPublicKey) && request.requestSourceAddress.addressPort != 0 && !BytesZeroFof(request.requestDestinationAddress.addressPublicKey) && request.requestDestinationAddress.addressPort != 0 && request.requestTimestamp > lastTimestamp
+}

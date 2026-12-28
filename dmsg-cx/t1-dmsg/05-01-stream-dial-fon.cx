@@ -1,0 +1,40 @@
+package dmsg
+
+import "noise"
+import "yamux"
+
+// StreamDialFon opens a stream through the server of the session and returns
+// its index (Client.DialStream, Stream.writeRequest).
+func StreamDialFon(state *DmsgSessionState, destinationPublicKey []ui8, destinationPort i32, timeUnixNanoseconds i64) (stream i32) {
+	var handshake noise.HandshakeState = noise.HandshakeKKInitiatorNewFof(state.sessionLocalSecretKey, destinationPublicKey)
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWriteFon(&handshake)
+
+	var request StreamRequestDef
+	request.requestTimestamp = timeUnixNanoseconds
+	request.requestSourceAddress.addressPublicKey = state.sessionLocalPublicKey
+	request.requestSourceAddress.addressPort = StreamPortFirst + state.streamPortNext
+	state.streamPortNext = (state.streamPortNext + 1) % StreamPortCount
+	request.requestDestinationAddress.addressPublicKey = destinationPublicKey
+	request.requestDestinationAddress.addressPort = destinationPort
+	request.requestNoiseMessage = message
+	request.requestServerRefusalAccepted = true
+	var signedObject []ui8
+	var signed bool
+	signedObject, signed = StreamRequestSignFon(&request, state.sessionLocalSecretKey)
+	var frame []ui8
+	var sealed bool
+	frame, sealed = noise.TransportSealFon(&state.sessionHandshake, signedObject)
+
+	var yamuxId i32 = yamux.StreamOpenFon(&state.sessionYamuxState)
+	stream = StreamAddFon(state, yamuxId, StreamStateRequested)
+	state.streamDefs[stream].streamDialed = true
+	state.streamDefs[stream].streamHandshake = handshake
+	state.streamDefs[stream].streamRequest = request
+	if !written || !signed || !sealed {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	yamux.StreamWriteFon(&state.sessionYamuxState, yamuxId, frame)
+}

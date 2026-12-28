@@ -1,0 +1,42 @@
+package dmsg
+
+import "yamux"
+
+// StreamsServiceFon moves what yamux received into the streams.
+func StreamsServiceFon(state *DmsgSessionState) {
+	StreamsAcceptFon(state)
+	for stream := 0; stream < len(state.streamDefs); stream++ {
+		if state.streamDefs[stream].streamStateCode == StreamStateFree {
+			continue
+		}
+		var yamuxId i32 = state.streamDefs[stream].streamYamuxId
+		var raw []ui8 = state.streamDefs[stream].streamRawBytes
+		var arrived []ui8 = yamux.StreamReadFon(&state.sessionYamuxState, yamuxId)
+		for i := 0; i < len(arrived); i++ {
+			raw = append(raw, arrived[i])
+		}
+		state.streamDefs[stream].streamRawBytes = raw
+		var incoming bool = state.streamDefs[stream].streamStateCode == StreamStateAccepting
+		var more bool = true
+		for more {
+			more = false
+			if state.streamDefs[stream].streamStateCode == StreamStateRequested {
+				more = StreamResponseTakeFon(state, stream)
+			} else if state.streamDefs[stream].streamStateCode == StreamStateAccepting {
+				more = StreamRequestTakeFon(state, stream)
+			} else if state.streamDefs[stream].streamStateCode == StreamStateAccepted {
+				more = StreamFrameTakeFon(state, stream)
+			}
+		}
+		if yamux.StreamRemoteClosedFof(&state.sessionYamuxState, yamuxId) {
+			state.streamDefs[stream].streamRemoteClosed = true
+			if state.streamDefs[stream].streamStateCode == StreamStateRequested || state.streamDefs[stream].streamStateCode == StreamStateAccepting {
+				state.streamDefs[stream].streamStateCode = StreamStateFailed
+			}
+		}
+		// No caller knows an incoming stream that was not accepted.
+		if incoming && (state.streamDefs[stream].streamStateCode == StreamStateRefused || state.streamDefs[stream].streamStateCode == StreamStateFailed) {
+			StreamReleaseFon(state, stream)
+		}
+	}
+}

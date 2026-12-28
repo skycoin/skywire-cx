@@ -1,0 +1,19 @@
+package dmsg
+
+import "gob"
+
+// AddressAppendFon writes an address as a struct field. gob leaves out a zero
+// key and a zero port.
+func AddressAppendFon(encoderState *gob.GobEncoderState, address AddressDef) {
+	var last i32
+	if !BytesZeroFof(address.addressPublicKey) {
+		gob.EncoderFieldDeltaAppendFon(encoderState, 1, last)
+		gob.EncoderBytesAppendFon(encoderState, address.addressPublicKey)
+		last = 1
+	}
+	if address.addressPort != 0 {
+		gob.EncoderFieldDeltaAppendFon(encoderState, 2, last)
+		gob.EncoderUintAppendFon(encoderState, i32.ui64(address.addressPort))
+	}
+	gob.EncoderUintAppendFon(encoderState, 0UL)
+}

@@ -1,0 +1,7 @@
+package dmsg
+
+// StreamReadFon returns the data that arrived and forgets it.
+func StreamReadFon(state *DmsgSessionState, stream i32) (bytes []ui8) {
+	bytes = state.streamDefs[stream].streamPlainBytes
+	state.streamDefs[stream].streamPlainBytes = []ui8{}
+}

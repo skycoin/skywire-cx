@@ -1,0 +1,16 @@
+package dmsg
+
+import "noise"
+import "yamux"
+
+// StreamWriteFon sends bytes on an accepted stream, in KK frames.
+func StreamWriteFon(state *DmsgSessionState, stream i32, bytes []ui8) (written bool) {
+	if state.streamDefs[stream].streamStateCode != StreamStateAccepted {
+		return
+	}
+	var frames []ui8
+	frames, written = noise.TransportWriteFon(&state.streamDefs[stream].streamHandshake, bytes)
+	if written {
+		yamux.StreamWriteFon(&state.sessionYamuxState, state.streamDefs[stream].streamYamuxId, frames)
+	}
+}

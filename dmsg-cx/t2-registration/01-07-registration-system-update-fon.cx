@@ -7,7 +7,7 @@ import "http"
 // RegistrationSystemUpdateFon registers this client on the session
 // sessionNumber and renews the entry before it expires. A new session number
 // means that the streams of the session before are gone.
-func RegistrationSystemUpdateFon(state *RegistrationState, sessionNumber i32, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
+func RegistrationSystemUpdateFon(state *RegistrationState, sessionState *dmsg.DmsgSessionState, sessionNumber i32, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
 	if state.registrationSessionNumber != sessionNumber {
 		state.registrationSessionNumber = sessionNumber
 		state.registrationStepCode = RegistrationStepWaiting
@@ -17,27 +17,27 @@ func RegistrationSystemUpdateFon(state *RegistrationState, sessionNumber i32, ti
 	}
 	if state.registrationStepCode == RegistrationStepWaiting {
 		if tickTimeMilliseconds >= state.registrationNextTimeMilliseconds {
-			RegistrationExchangeStartFon(state, RegistrationStepLookup, http.RequestGetFof("dmsg", disc.EntryPathFof(dmsg.SessionLocalPK())), tickTimeMilliseconds)
+			RegistrationExchangeStartFon(state, sessionState, RegistrationStepLookup, http.RequestGetFof("dmsg", disc.EntryPathFof(sessionState.sessionLocalPublicKey)), tickTimeUnixNanoseconds, tickTimeMilliseconds)
 		}
 		return
 	}
 	var bodyBytes []ui8
 	var exchangeFinished bool
 	var exchangeFailed bool
-	bodyBytes, exchangeFinished, exchangeFailed = RegistrationExchangeAdvanceFon(state, tickTimeMilliseconds)
+	bodyBytes, exchangeFinished, exchangeFailed = RegistrationExchangeAdvanceFon(state, sessionState, tickTimeMilliseconds)
 	if !exchangeFinished && !exchangeFailed {
 		return
 	}
 	if exchangeFinished && state.registrationStepCode == RegistrationStepLookup {
 		if state.registrationResponseStatus == 404 {
-			RegistrationEntrySendFon(state, 0L, tickTimeUnixNanoseconds, tickTimeMilliseconds)
+			RegistrationEntrySendFon(state, sessionState, 0L, tickTimeUnixNanoseconds, tickTimeMilliseconds)
 			return
 		}
 		var entry disc.EntryDef
 		var entryDecoded bool
 		entry, entryDecoded = disc.EntryParseFof(bodyBytes)
 		if state.registrationResponseStatus == 200 && entryDecoded {
-			RegistrationEntrySendFon(state, entry.entrySequence + 1L, tickTimeUnixNanoseconds, tickTimeMilliseconds)
+			RegistrationEntrySendFon(state, sessionState, entry.entrySequence + 1L, tickTimeUnixNanoseconds, tickTimeMilliseconds)
 			return
 		}
 	}

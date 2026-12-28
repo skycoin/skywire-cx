@@ -1,0 +1,10 @@
+package dmsg
+
+// StreamPortListenedFof tells whether something listens on port.
+func StreamPortListenedFof(state *DmsgSessionState, port i32) (listened bool) {
+	for i := 0; i < len(state.streamListenPorts); i++ {
+		if state.streamListenPorts[i] == port {
+			listened = true
+		}
+	}
+}

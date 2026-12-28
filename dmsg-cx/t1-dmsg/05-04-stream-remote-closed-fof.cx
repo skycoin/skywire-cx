@@ -1,0 +1,7 @@
+package dmsg
+
+// StreamRemoteClosedFof tells whether the other side closed the stream and
+// everything it sent was read.
+func StreamRemoteClosedFof(state *DmsgSessionState, stream i32) (closed bool) {
+	closed = state.streamDefs[stream].streamRemoteClosed && len(state.streamDefs[stream].streamPlainBytes) == 0
+}

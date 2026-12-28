@@ -1,0 +1,23 @@
+package dmsg
+
+import "noise"
+
+// StreamRawFrameTakeFon takes the next whole frame of what arrived.
+func StreamRawFrameTakeFon(state *DmsgSessionState, stream i32) (body []ui8, taken bool) {
+	var raw []ui8 = state.streamDefs[stream].streamRawBytes
+	var consumed i32
+	body, consumed = noise.RawFrameNextFof(raw)
+	if consumed < 0 {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	if consumed == 0 {
+		return
+	}
+	var rest []ui8
+	for i := consumed; i < len(raw); i++ {
+		rest = append(rest, raw[i])
+	}
+	state.streamDefs[stream].streamRawBytes = rest
+	taken = true
+}

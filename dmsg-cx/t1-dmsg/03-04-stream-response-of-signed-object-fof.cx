@@ -1,0 +1,54 @@
+package dmsg
+
+import "gob"
+import "sys/string"
+
+// StreamResponseOfSignedObjectFof decodes a response (ObtainStreamResponse).
+// It does not check the signature.
+func StreamResponseOfSignedObjectFof(signedObject []ui8) (response StreamResponseDef, decoded bool) {
+	if !SignedObjectValidFof(signedObject) {
+		return
+	}
+	var decoderState gob.GobDecoderState
+	gob.DecoderStartFon(&decoderState, SignedObjectBodyFof(signedObject))
+	var typeId i32
+	var started bool
+	typeId, started = gob.DecoderValuesStartFon(&decoderState)
+	if !started {
+		return
+	}
+	var field i32
+	var name str
+	var fieldTypeId i32
+	var more bool = true
+	for more && !decoderState.decoderFailed {
+		field, name, fieldTypeId, more = gob.DecoderFieldNextFon(&decoderState, typeId, field)
+		if more {
+			if string.EqualityByByteValue(name, "ReqHash") {
+				response.responseRequestHash = gob.DecoderByteValueReadFon(&decoderState, fieldTypeId)
+			} else if string.EqualityByByteValue(name, "Accepted") {
+				response.responseAccepted = gob.DecoderBoolReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "IP") {
+				response.responseIp = gob.DecoderBytesReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "GeoCountry") {
+				response.responseGeoCountry = gob.DecoderStringReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "GeoRegion") {
+				response.responseGeoRegion = gob.DecoderStringReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "GeoLat") {
+				response.responseGeoLatitude = f64.OfBits(Uint64ByteReversalFof(gob.DecoderUintReadFon(&decoderState)))
+			} else if string.EqualityByByteValue(name, "GeoLon") {
+				response.responseGeoLongitude = f64.OfBits(Uint64ByteReversalFof(gob.DecoderUintReadFon(&decoderState)))
+			} else if string.EqualityByByteValue(name, "ErrCode") {
+				response.responseErrorCode = gob.DecoderUintReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "NoiseMsg") {
+				response.responseNoiseMessage = gob.DecoderBytesReadFon(&decoderState)
+			} else if string.EqualityByByteValue(name, "Timestamp") {
+				response.responseTimestamp = gob.DecoderIntReadFon(&decoderState)
+			} else {
+				gob.DecoderValueSkipFon(&decoderState, fieldTypeId)
+			}
+		}
+	}
+	response.responseRawBytes = signedObject
+	decoded = gob.DecoderMessageFinishedFof(&decoderState)
+}

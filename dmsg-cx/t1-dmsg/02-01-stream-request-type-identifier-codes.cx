@@ -1,0 +1,5 @@
+package dmsg
+
+// StreamRequestTypeId is the first gob yamuxId a Go process gives out. The next two
+// are those of Addr and cipher.PubKey.
+const StreamRequestTypeId i32 = 64

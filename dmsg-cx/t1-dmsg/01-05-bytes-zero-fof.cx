@@ -1,0 +1,11 @@
+package dmsg
+
+// BytesZeroFof tells whether every byte of value is 0.
+func BytesZeroFof(value []ui8) (zero bool) {
+	zero = true
+	for i := 0; i < len(value); i++ {
+		if value[i] != 0UB {
+			zero = false
+		}
+	}
+}

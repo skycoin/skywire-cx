@@ -1,0 +1,17 @@
+package dmsg
+
+// StreamAddFon returns the index of a new stream on a yamux stream, a released
+// place where there is one.
+func StreamAddFon(state *DmsgSessionState, yamuxId i32, stateCode i32) (stream i32) {
+	var added StreamDef
+	added.streamYamuxId = yamuxId
+	added.streamStateCode = stateCode
+	for stream < len(state.streamDefs) && state.streamDefs[stream].streamStateCode != StreamStateFree {
+		stream = stream + 1
+	}
+	if stream < len(state.streamDefs) {
+		state.streamDefs[stream] = added
+	} else {
+		state.streamDefs = append(state.streamDefs, added)
+	}
+}

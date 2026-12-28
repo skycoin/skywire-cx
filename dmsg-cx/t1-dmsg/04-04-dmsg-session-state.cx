@@ -1,0 +1,24 @@
+package dmsg
+
+import "noise"
+import "yamux"
+
+// DmsgSessionState is one session of a client with a dmsg server. The caller
+// feeds it what arrived and sends what it returns, so it needs no socket.
+type DmsgSessionState struct {
+	sessionHandshake       noise.HandshakeState
+	sessionNonceWindow     noise.NonceWindow
+	sessionYamuxState      yamux.YamuxState
+	sessionLocalSecretKey  []ui8
+	sessionLocalPublicKey  []ui8
+	sessionServerPublicKey []ui8
+	sessionInput           []ui8
+	sessionOutput          []ui8
+	sessionEstablished     bool
+	sessionFailed          bool
+
+	streamPortNext        i32
+	streamDefs            []StreamDef
+	streamListenPorts     []i32
+	streamAcceptedIndexes []i32
+}

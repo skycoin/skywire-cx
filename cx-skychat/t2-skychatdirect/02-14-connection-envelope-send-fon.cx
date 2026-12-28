@@ -4,7 +4,7 @@ import "dmsg"
 import "skychatmessage"
 
 // ConnectionEnvelopeSendFon writes one envelope as a frame on a connection.
-func ConnectionEnvelopeSendFon(state *SkychatDirectState, connectionIndex i32, envelope skychatmessage.EnvelopeDef) (envelopeWritten bool) {
+func ConnectionEnvelopeSendFon(state *SkychatDirectState, sessionState *dmsg.DmsgSessionState, connectionIndex i32, envelope skychatmessage.EnvelopeDef) (envelopeWritten bool) {
 	var payloadBytes []ui8 = skychatmessage.EnvelopePayloadBytesFof(envelope)
-	envelopeWritten = dmsg.StreamWrite(state.connectionDefs[connectionIndex].connectionStream, skychatmessage.FrameBytesFof(payloadBytes))
+	envelopeWritten = dmsg.StreamWriteFon(sessionState, state.connectionDefs[connectionIndex].connectionStream, skychatmessage.FrameBytesFof(payloadBytes))
 }

@@ -9,18 +9,19 @@ in `oracle/go.mod`.
 
 ## Files
 
-- `objects.cx`, `request.cx` and `response.cx` are the CX package `dmsg`:
-  the `StreamRequest` and `StreamResponse` types, their gob encoding and
-  decoding, signing and the checks a dialer makes.
-- `session.cx` and `stream.cx` are the client session in the same package:
-  the XK handshake with a dmsg server, yamux over the connection, and the
-  streams a client dials through the server.
+- This folder is the CX package `dmsg`. The files `01-` hold the types and
+  the signed object, `02-` the stream request, `03-` the stream response and
+  the checks a dialer makes.
+- `04-` holds the state of a session, `05-` the streams a client uses, `06-`
+  and `07-` how streams are accepted and served, and `08-` the session: the
+  XK handshake with a dmsg server and yamux over the connection.
 - `../t0-gob` is the CX package
   `gob`, the part of Go's `encoding/gob` the objects use.
 - `oracle/` is a Go program that runs skywire's own `pkg/dmsg/dmsg`. It
   prints the vectors and verifies the objects CX signs.
 - `tests/dmsg-vectors.txt` and `tests/dmsg-vectors.cx` are the vectors.
 - `tests/test-dmsg-objects.cx` is the vector test.
+- `tests/test-dmsg-session.cx` checks the state of a session without a network.
 - `tests/session.sh` and `tests/session-dial.cx` are the session interop
   test.
 
@@ -52,5 +53,7 @@ and key, so the vectors only change when the encoding does.
 | Data | the stream then carries KK transport frames end to end, which the server copies without reading | `stream.go` `prepareFields` |
 
 The session and streams are byte machines: the program runs the net loop,
-feeds what arrives to `dmsg.SessionInputFeed` and writes what
-`dmsg.SessionOutputTake` returns. One session is held at a time.
+feeds what arrives to `dmsg.SessionInputFeedFon` and writes what
+`dmsg.SessionOutputTakeFon` returns. The program holds the
+`DmsgSessionState` and passes it as the first argument, so it can hold more
+than one session. It also passes the time, so the package reads no clock.

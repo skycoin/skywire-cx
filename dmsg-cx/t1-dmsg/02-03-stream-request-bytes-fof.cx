@@ -1,0 +1,48 @@
+package dmsg
+
+import "gob"
+
+// StreamRequestBytesFof returns request as encodeGob makes it: the definitions of
+// its types, then the value.
+func StreamRequestBytesFof(request StreamRequestDef) (object []ui8) {
+	var encoderState gob.GobEncoderState
+	gob.EncoderTypeStructDefineFon(&encoderState, "StreamRequest", StreamRequestTypeId, []str{"Timestamp", "SrcAddr", "DstAddr", "IPinfo", "GeoInfo", "NoiseMsg", "AcceptsServerRefusal"}, []i32{gob.TypeIdInt, StreamRequestTypeId + 1, StreamRequestTypeId + 1, gob.TypeIdBool, gob.TypeIdBool, gob.TypeIdBytes, gob.TypeIdBool})
+	gob.EncoderTypeStructDefineFon(&encoderState, "Addr", StreamRequestTypeId+1, []str{"PK", "Port"}, []i32{StreamRequestTypeId + 2, gob.TypeIdUint})
+	gob.EncoderTypeBinaryMarshalerDefineFon(&encoderState, "PubKey", StreamRequestTypeId+2)
+
+	var value gob.GobEncoderState
+	gob.EncoderIntAppendFon(&value, i32.i64(StreamRequestTypeId))
+	var last i32
+	if request.requestTimestamp != 0L {
+		gob.EncoderFieldDeltaAppendFon(&value, 1, last)
+		gob.EncoderIntAppendFon(&value, request.requestTimestamp)
+		last = 1
+	}
+	gob.EncoderFieldDeltaAppendFon(&value, 2, last)
+	AddressAppendFon(&value, request.requestSourceAddress)
+	gob.EncoderFieldDeltaAppendFon(&value, 3, 2)
+	AddressAppendFon(&value, request.requestDestinationAddress)
+	last = 3
+	if request.requestIpInfo {
+		gob.EncoderFieldDeltaAppendFon(&value, 4, last)
+		gob.EncoderBoolAppendFon(&value, true)
+		last = 4
+	}
+	if request.requestGeoInfo {
+		gob.EncoderFieldDeltaAppendFon(&value, 5, last)
+		gob.EncoderBoolAppendFon(&value, true)
+		last = 5
+	}
+	if len(request.requestNoiseMessage) > 0 {
+		gob.EncoderFieldDeltaAppendFon(&value, 6, last)
+		gob.EncoderBytesAppendFon(&value, request.requestNoiseMessage)
+		last = 6
+	}
+	if request.requestServerRefusalAccepted {
+		gob.EncoderFieldDeltaAppendFon(&value, 7, last)
+		gob.EncoderBoolAppendFon(&value, true)
+	}
+	gob.EncoderUintAppendFon(&value, 0UL)
+	gob.EncoderBytesAppendFon(&encoderState, value.encoderBytes)
+	object = encoderState.encoderBytes
+}

@@ -1,0 +1,10 @@
+package dmsg
+
+// StreamRemotePublicKeyFof returns the key of the client at the other end.
+func StreamRemotePublicKeyFof(state *DmsgSessionState, stream i32) (publicKey []ui8) {
+	if state.streamDefs[stream].streamDialed {
+		publicKey = state.streamDefs[stream].streamRequest.requestDestinationAddress.addressPublicKey
+	} else {
+		publicKey = state.streamDefs[stream].streamRequest.requestSourceAddress.addressPublicKey
+	}
+}

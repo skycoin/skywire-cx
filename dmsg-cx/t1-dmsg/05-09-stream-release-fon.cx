@@ -1,0 +1,12 @@
+package dmsg
+
+import "yamux"
+
+// StreamReleaseFon closes a stream and frees its index, so that a session of
+// days does not grow. What still arrives on it is dropped.
+func StreamReleaseFon(state *DmsgSessionState, stream i32) {
+	yamux.StreamCloseFon(&state.sessionYamuxState, state.streamDefs[stream].streamYamuxId)
+	yamux.StreamReleaseFon(&state.sessionYamuxState, state.streamDefs[stream].streamYamuxId)
+	var released StreamDef
+	state.streamDefs[stream] = released
+}

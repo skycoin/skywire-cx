@@ -1,0 +1,17 @@
+package dmsg
+
+import "noise"
+
+// StreamDef is one dmsg stream on a yamux stream. The handshake is the KK one
+// between the two clients, whose frames carry the data.
+type StreamDef struct {
+	streamYamuxId      i32
+	streamStateCode    i32
+	streamDialed       bool
+	streamHandshake    noise.HandshakeState
+	streamRequest      StreamRequestDef
+	streamRawBytes     []ui8
+	streamPlainBytes   []ui8
+	streamErrorCode    ui64
+	streamRemoteClosed bool
+}

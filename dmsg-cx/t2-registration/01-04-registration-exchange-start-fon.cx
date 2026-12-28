@@ -4,11 +4,11 @@ import "dmsg"
 
 // RegistrationExchangeStartFon opens a stream to the discovery for one
 // request.
-func RegistrationExchangeStartFon(state *RegistrationState, stepCode i32, requestBytes []ui8, tickTimeMilliseconds i64) {
+func RegistrationExchangeStartFon(state *RegistrationState, sessionState *dmsg.DmsgSessionState, stepCode i32, requestBytes []ui8, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
 	state.registrationStepCode = stepCode
 	state.registrationRequestBytes = requestBytes
 	state.registrationResponseBytes = []ui8{}
 	state.registrationResponseStatus = 0
 	state.registrationDeadlineMilliseconds = tickTimeMilliseconds + RegistrationExchangeMillisecondsMax
-	state.registrationStream = dmsg.StreamDial(state.registrationDiscoveryPublicKey, RegistrationDiscoveryPort)
+	state.registrationStream = dmsg.StreamDialFon(sessionState, state.registrationDiscoveryPublicKey, RegistrationDiscoveryPort, tickTimeUnixNanoseconds)
 }

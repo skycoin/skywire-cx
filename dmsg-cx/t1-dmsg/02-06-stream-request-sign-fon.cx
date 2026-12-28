@@ -1,0 +1,10 @@
+package dmsg
+
+// StreamRequestSignFon signs request with secretKey and keeps the signed object in it
+// (MakeSignedStreamRequest).
+func StreamRequestSignFon(request *StreamRequestDef, secretKey []ui8) (signedObject []ui8, signed bool) {
+	signedObject, signed = SignedObjectMakeFof(StreamRequestBytesFof(*request), secretKey)
+	if signed {
+		request.requestRawBytes = signedObject
+	}
+}

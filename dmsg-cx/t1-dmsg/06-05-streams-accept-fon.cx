@@ -1,0 +1,24 @@
+package dmsg
+
+import "yamux"
+
+// StreamsAcceptFon takes the yamux streams the server opened
+// (client_session.go serve).
+func StreamsAcceptFon(state *DmsgSessionState) {
+	var yamuxId i32 = yamux.StreamAcceptNextFon(&state.sessionYamuxState)
+	for yamuxId != 0 {
+		var openCount i32
+		for i := 0; i < len(state.streamDefs); i++ {
+			if state.streamDefs[i].streamStateCode != StreamStateFree {
+				openCount = openCount + 1
+			}
+		}
+		if openCount < StreamCountMax {
+			var acceptingStream i32 = StreamAddFon(state, yamuxId, StreamStateAccepting)
+		} else {
+			yamux.StreamCloseFon(&state.sessionYamuxState, yamuxId)
+			yamux.StreamReleaseFon(&state.sessionYamuxState, yamuxId)
+		}
+		yamuxId = yamux.StreamAcceptNextFon(&state.sessionYamuxState)
+	}
+}

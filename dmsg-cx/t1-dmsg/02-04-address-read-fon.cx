@@ -1,0 +1,26 @@
+package dmsg
+
+import "gob"
+import "sys/string"
+
+// AddressReadFon reads an address. Fields it does not know are skipped, so a
+// newer Go Addr still decodes.
+func AddressReadFon(decoderState *gob.GobDecoderState, typeId i32) (address AddressDef) {
+	var field i32
+	var name str
+	var fieldTypeId i32
+	var more bool = true
+	for more && !decoderState.decoderFailed {
+		field, name, fieldTypeId, more = gob.DecoderFieldNextFon(decoderState, typeId, field)
+		if !more {
+			return
+		}
+		if string.EqualityByByteValue(name, "PK") {
+			address.addressPublicKey = gob.DecoderByteValueReadFon(decoderState, fieldTypeId)
+		} else if string.EqualityByByteValue(name, "Port") {
+			address.addressPort = ui64.i32(gob.DecoderUintReadFon(decoderState))
+		} else {
+			gob.DecoderValueSkipFon(decoderState, fieldTypeId)
+		}
+	}
+}

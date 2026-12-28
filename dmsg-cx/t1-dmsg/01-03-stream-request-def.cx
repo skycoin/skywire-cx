@@ -1,0 +1,14 @@
+package dmsg
+
+// StreamRequestDef asks the destination to accept a stream. requestRawBytes is
+// the signed object it was signed into or decoded from.
+type StreamRequestDef struct {
+	requestTimestamp             i64
+	requestSourceAddress         AddressDef
+	requestDestinationAddress    AddressDef
+	requestIpInfo                bool
+	requestGeoInfo               bool
+	requestNoiseMessage          []ui8
+	requestServerRefusalAccepted bool
+	requestRawBytes              []ui8
+}

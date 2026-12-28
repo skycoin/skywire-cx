@@ -1,0 +1,10 @@
+package dmsg
+
+// Uint64ByteReversalFof reverses the bytes of value, the form in which gob
+// sends the bits of a float64.
+func Uint64ByteReversalFof(value ui64) (out ui64) {
+	for i := 0; i < 8; i++ {
+		out = out<<8UL | value&255UL
+		value = value >> 8UL
+	}
+}

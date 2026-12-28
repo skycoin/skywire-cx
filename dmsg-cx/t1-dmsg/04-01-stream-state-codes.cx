@@ -1,0 +1,10 @@
+package dmsg
+
+// The states of a stream. A free one was released, and the next stream takes
+// its index.
+const StreamStateFree i32 = 0
+const StreamStateRequested i32 = 1
+const StreamStateAccepted i32 = 2
+const StreamStateRefused i32 = 3
+const StreamStateFailed i32 = 4
+const StreamStateAccepting i32 = 5

@@ -1,0 +1,5 @@
+package dmsg
+
+// StreamResponseTypeId is the gob yamuxId a Go process gives after a stream request.
+// The next one is that of cipher.SHA256. Readers do not depend on them.
+const StreamResponseTypeId i32 = 67

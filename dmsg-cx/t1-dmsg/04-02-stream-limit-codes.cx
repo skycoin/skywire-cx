@@ -1,0 +1,13 @@
+package dmsg
+
+// The local ports of dialed streams, the ephemeral ports of dmsg's porter.
+const StreamPortFirst i32 = 49152
+const StreamPortCount i32 = 16384
+
+// StreamCountMax bounds the open streams of a session. A stream a peer opens
+// past it is closed unread.
+const StreamCountMax i32 = 256
+
+// ErrorCodeNoListener refuses a stream to a port nothing listens on
+// (pkg/dmsg/dmsg/errors.go ErrReqNoListener).
+const ErrorCodeNoListener ui64 = 306UL

@@ -1,0 +1,6 @@
+package dmsg
+
+// StreamStateFof returns the state code of a stream.
+func StreamStateFof(state *DmsgSessionState, stream i32) (stateCode i32) {
+	stateCode = state.streamDefs[stream].streamStateCode
+}

@@ -1,4 +1,4 @@
-.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects vet-dmsg-oracle test-disc-vectors test-disc-interop test-yamux-vectors test-session-interop demo-public demo-public-discovery vet-skychat-oracle test-skychat-interop demo-skychat-public chat help
+.PHONY: check check-noise-vectors test-noise-vectors test-noise-interop vet-noise-oracle check-dmsg-vectors test-dmsg-objects test-dmsg-session vet-dmsg-oracle test-disc-vectors test-disc-interop test-yamux-vectors test-session-interop demo-public demo-public-discovery vet-skychat-oracle test-skychat-interop demo-skychat-public chat help
 
 # CX is the cx binary, built from skycoin-cx at or after skycoin-cx#686.
 CX ?= cx
@@ -8,7 +8,7 @@ DMSG := dmsg-cx/t1-dmsg
 DMSG_CX := $(wildcard dmsg-cx/t0-gob/*.cx) $(wildcard dmsg-cx/t0-noise/*.cx) $(wildcard dmsg-cx/t0-yamux/*.cx) $(wildcard $(DMSG)/*.cx)
 DISC_CX := $(wildcard dmsg-cx/t0-json/*.cx) $(wildcard dmsg-cx/t0-http/*.cx)
 
-check: vet-noise-oracle check-noise-vectors test-noise-vectors test-noise-interop vet-dmsg-oracle check-dmsg-vectors test-dmsg-objects test-disc-vectors test-disc-interop test-yamux-vectors test-session-interop vet-skychat-oracle test-skychat-interop ## Every check and test
+check: vet-noise-oracle check-noise-vectors test-noise-vectors test-noise-interop vet-dmsg-oracle check-dmsg-vectors test-dmsg-objects test-dmsg-session test-disc-vectors test-disc-interop test-yamux-vectors test-session-interop vet-skychat-oracle test-skychat-interop ## Every check and test
 
 vet-noise-oracle: ## Vet the Go oracle of dmsg-cx/t0-noise
 	cd $(NOISE)/oracle && GOWORK=off go vet .
@@ -33,10 +33,13 @@ check-dmsg-vectors: ## Check that the committed dmsg vectors are what skywire's 
 	git diff --exit-code -- $(DMSG)/tests/dmsg-vectors.cx $(DMSG)/tests/dmsg-vectors.txt
 
 test-dmsg-objects: ## CX encodes, decodes and signs the signed objects as Go, and Go verifies the CX ones
-	$(CX) --enable=cipher,clock $(DMSG_CX) $(DMSG)/tests/dmsg-vectors.cx $(DMSG)/tests/test-dmsg-objects.cx > $(DMSG)/tests/objects.log
+	$(CX) --enable=cipher $(DMSG_CX) $(DMSG)/tests/dmsg-vectors.cx $(DMSG)/tests/test-dmsg-objects.cx > $(DMSG)/tests/objects.log
 	grep -v '^signed ' $(DMSG)/tests/objects.log
 	cd $(DMSG)/oracle && GOWORK=off go run . verify < ../tests/objects.log
 	rm $(DMSG)/tests/objects.log
+
+test-dmsg-session: ## Two CX sessions at once, streams accepted by port, and a clean start after a failure
+	$(CX) --enable=cipher $(DMSG_CX) $(DMSG)/tests/test-dmsg-session.cx
 
 test-disc-vectors: ## CX reads the HTTP responses and JSON of Go's net/http and encoding/json
 	$(CX) $(DISC_CX) $(DMSG)/tests/dmsg-vectors.cx dmsg-cx/t1-disc/tests/test-disc-vectors.cx

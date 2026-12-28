@@ -6,15 +6,15 @@ import "http"
 
 // RegistrationEntrySendFon signs the entry of this client with sequence
 // number entrySequence and starts to send it.
-func RegistrationEntrySendFon(state *RegistrationState, entrySequence i64, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
+func RegistrationEntrySendFon(state *RegistrationState, sessionState *dmsg.DmsgSessionState, entrySequence i64, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
 	var entry disc.EntryDef
 	entry.entryVersion = disc.EntryVersion
 	entry.entrySequence = entrySequence
 	entry.entryTimestamp = tickTimeUnixNanoseconds
-	entry.entryPublicKey = dmsg.SessionLocalPK()
+	entry.entryPublicKey = sessionState.sessionLocalPublicKey
 	entry.entryDelegatedServers = state.registrationServerPublicKey
 	var bodyBytes []ui8
 	var bodySigned bool
 	bodyBytes, bodySigned = disc.EntryClientSignFof(entry, state.registrationSecretKey)
-	RegistrationExchangeStartFon(state, RegistrationStepSend, http.RequestPostFof("dmsg", disc.EntryRegisterPath, bodyBytes), tickTimeMilliseconds)
+	RegistrationExchangeStartFon(state, sessionState, RegistrationStepSend, http.RequestPostFof("dmsg", disc.EntryRegisterPath, bodyBytes), tickTimeUnixNanoseconds, tickTimeMilliseconds)
 }

@@ -1,0 +1,7 @@
+package dmsg
+
+// AddressDef is a dmsg address, Addr of pkg/dmsg/dmsg/types.go.
+type AddressDef struct {
+	addressPublicKey []ui8
+	addressPort      i32
+}

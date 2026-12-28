@@ -1,0 +1,12 @@
+package dmsg
+
+import "sys/cipher"
+
+// SignedObjectVerifiedFof tells whether publicKey signed signedObject
+// (cipher.VerifyPubKeySignedPayload).
+func SignedObjectVerifiedFof(signedObject []ui8, publicKey []ui8) (verified bool) {
+	if !SignedObjectValidFof(signedObject) {
+		return
+	}
+	verified = cipher.SignatureVerify(cipher.Sha256OfBytes(SignedObjectBodyFof(signedObject)), SignedObjectSignatureFof(signedObject), publicKey)
+}

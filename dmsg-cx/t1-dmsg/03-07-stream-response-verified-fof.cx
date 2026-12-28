@@ -1,0 +1,12 @@
+package dmsg
+
+// StreamResponseVerifiedFof checks response as Stream.readResponse does. The server
+// may sign a refusal, but only the destination an acceptance.
+func StreamResponseVerifiedFof(response StreamResponseDef, request StreamRequestDef, serverPublicKey []ui8) (verified bool, accepted bool) {
+	if !response.responseAccepted && SignedObjectVerifiedFof(response.responseRawBytes, serverPublicKey) {
+		verified = StreamResponseOriginVerifiedFof(response, request, false)
+		return
+	}
+	verified = StreamResponseOriginVerifiedFof(response, request, true)
+	accepted = verified && response.responseAccepted
+}

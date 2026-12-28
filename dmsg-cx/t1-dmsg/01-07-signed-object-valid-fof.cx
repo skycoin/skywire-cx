@@ -1,0 +1,6 @@
+package dmsg
+
+// SignedObjectValidFof tells whether signedObject is longer than a signature.
+func SignedObjectValidFof(signedObject []ui8) (valid bool) {
+	valid = len(signedObject) > SignatureSize
+}

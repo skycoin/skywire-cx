@@ -5,20 +5,20 @@ import "skychatmessage"
 
 // ConnectionAdvanceFon reads what arrived on a connection, and closes it when
 // its dial failed, the peer closed it or the peer sent no valid frame.
-func ConnectionAdvanceFon(state *SkychatDirectState, connectionIndex i32, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
+func ConnectionAdvanceFon(state *SkychatDirectState, sessionState *dmsg.DmsgSessionState, connectionIndex i32, tickTimeUnixNanoseconds i64, tickTimeMilliseconds i64) {
 	var dmsgStream i32 = state.connectionDefs[connectionIndex].connectionStream
-	var streamStateCode i32 = dmsg.StreamState(dmsgStream)
+	var streamStateCode i32 = dmsg.StreamStateFof(sessionState, dmsgStream)
 	if streamStateCode == dmsg.StreamStateRequested {
 		if tickTimeMilliseconds > state.connectionDefs[connectionIndex].connectionDialDeadlineMilliseconds {
-			ConnectionDialFailFon(state, connectionIndex)
+			ConnectionDialFailFon(state, sessionState, connectionIndex)
 		}
 		return
 	}
 	if streamStateCode == dmsg.StreamStateRefused {
-		ConnectionDialFailFon(state, connectionIndex)
+		ConnectionDialFailFon(state, sessionState, connectionIndex)
 		return
 	}
-	var arrivedBytes []ui8 = dmsg.StreamRead(dmsgStream)
+	var arrivedBytes []ui8 = dmsg.StreamReadFon(sessionState, dmsgStream)
 	if len(arrivedBytes) > 0 {
 		state.connectionDefs[connectionIndex].connectionActivityTimeMilliseconds = tickTimeMilliseconds
 		var streamBytes []ui8 = state.connectionDefs[connectionIndex].connectionArrivedBytes
@@ -29,7 +29,7 @@ func ConnectionAdvanceFon(state *SkychatDirectState, connectionIndex i32, tickTi
 		var frameSize i32
 		payloadBytes, frameSize = skychatmessage.FramePayloadFirstFof(streamBytes)
 		for frameSize > 0 {
-			ConnectionPayloadReceiveFon(state, connectionIndex, payloadBytes, tickTimeUnixNanoseconds)
+			ConnectionPayloadReceiveFon(state, sessionState, connectionIndex, payloadBytes, tickTimeUnixNanoseconds)
 			var laterBytes []ui8 = []ui8{}
 			for byteIndex := frameSize; byteIndex < len(streamBytes); byteIndex++ {
 				laterBytes = append(laterBytes, streamBytes[byteIndex])
@@ -39,15 +39,15 @@ func ConnectionAdvanceFon(state *SkychatDirectState, connectionIndex i32, tickTi
 		}
 		state.connectionDefs[connectionIndex].connectionArrivedBytes = streamBytes
 		if frameSize < 0 {
-			ConnectionCloseFon(state, connectionIndex)
+			ConnectionCloseFon(state, sessionState, connectionIndex)
 			return
 		}
 	}
 	if streamStateCode == dmsg.StreamStateFailed {
-		ConnectionDialFailFon(state, connectionIndex)
+		ConnectionDialFailFon(state, sessionState, connectionIndex)
 		return
 	}
-	if dmsg.StreamRemoteClosed(dmsgStream) {
-		ConnectionCloseFon(state, connectionIndex)
+	if dmsg.StreamRemoteClosedFof(sessionState, dmsgStream) {
+		ConnectionCloseFon(state, sessionState, connectionIndex)
 	}
 }

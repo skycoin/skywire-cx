@@ -1,0 +1,13 @@
+package dmsg
+
+import "noise"
+import "sys/cipher"
+
+// SignedObjectMakeFof signs body with secretKey, as SignBytes does.
+func SignedObjectMakeFof(body []ui8, secretKey []ui8) (signedObject []ui8, signed bool) {
+	var signature []ui8
+	signature, signed = cipher.SignatureSign(cipher.Sha256OfBytes(body), secretKey)
+	if signed {
+		signedObject = noise.BytesConcatenationFof(signature, body)
+	}
+}

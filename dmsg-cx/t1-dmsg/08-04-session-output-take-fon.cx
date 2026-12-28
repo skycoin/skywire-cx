@@ -1,0 +1,15 @@
+package dmsg
+
+import "yamux"
+
+// SessionOutputTakeFon returns the bytes to send to the server.
+func SessionOutputTakeFon(state *DmsgSessionState) (bytes []ui8) {
+	bytes = state.sessionOutput
+	state.sessionOutput = []ui8{}
+	if state.sessionEstablished {
+		var muxed []ui8 = yamux.SessionOutputTakeFon(&state.sessionYamuxState)
+		for i := 0; i < len(muxed); i++ {
+			bytes = append(bytes, muxed[i])
+		}
+	}
+}

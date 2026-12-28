@@ -1,0 +1,51 @@
+package dmsg
+
+import "noise"
+
+// StreamRequestTakeFon reads the request of an incoming stream, checks it as
+// Stream.readRequest does and answers it.
+func StreamRequestTakeFon(state *DmsgSessionState, stream i32) (taken bool) {
+	var body []ui8
+	body, taken = StreamRawFrameTakeFon(state, stream)
+	if !taken {
+		return
+	}
+	var signedObject []ui8
+	var opened bool
+	signedObject, opened = noise.TransportOpenNonceWindowFon(&state.sessionHandshake, &state.sessionNonceWindow, body)
+	var request StreamRequestDef
+	var decoded bool
+	if opened {
+		request, decoded = StreamRequestOfSignedObjectFof(signedObject)
+	}
+	if !decoded || !StreamRequestVerifiedFof(request, 0L) || !BytesEqualityFof(request.requestDestinationAddress.addressPublicKey, state.sessionLocalPublicKey) {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	var handshake noise.HandshakeState = noise.HandshakeKKResponderNewFof(state.sessionLocalSecretKey, request.requestSourceAddress.addressPublicKey)
+	if !noise.HandshakeMessageReadFon(&handshake, request.requestNoiseMessage) {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	state.streamDefs[stream].streamRequest = request
+	var response StreamResponseDef
+	response.responseRequestHash = SignedObjectHashFof(request.requestRawBytes)
+	if !StreamPortListenedFof(state, request.requestDestinationAddress.addressPort) {
+		response.responseErrorCode = ErrorCodeNoListener
+		state.streamDefs[stream].streamStateCode = StreamStateRefused
+		var refused bool = StreamResponseWriteFon(state, stream, response)
+		return
+	}
+	var message []ui8
+	var written bool
+	message, written = noise.HandshakeMessageWriteFon(&handshake)
+	response.responseAccepted = true
+	response.responseNoiseMessage = message
+	if !written || !StreamResponseWriteFon(state, stream, response) {
+		state.streamDefs[stream].streamStateCode = StreamStateFailed
+		return
+	}
+	state.streamDefs[stream].streamHandshake = handshake
+	state.streamDefs[stream].streamStateCode = StreamStateAccepted
+	state.streamAcceptedIndexes = append(state.streamAcceptedIndexes, stream)
+}

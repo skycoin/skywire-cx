@@ -15,10 +15,12 @@ import "http"
 import "sys/net"
 import "sys/os"
 import "sys/string"
+import "sys/time"
 
 var socketBuffer [16384]ui8
 var argumentBuffer [256]ui8
 
+var sessionState dmsg.DmsgSessionState
 var connectionHandle i32
 var connectionPending []ui8
 var echoIndex i32
@@ -131,8 +133,8 @@ func echoPayload(index i32) (payload []ui8) {
 }
 
 // connectionFlush hands the socket the session's output that fits.
-func connectionFlush() { global connectionHandle, connectionPending, socketBuffer
-	var output []ui8 = dmsg.SessionOutputTake()
+func connectionFlush() { global sessionState, connectionHandle, connectionPending, socketBuffer
+	var output []ui8 = dmsg.SessionOutputTakeFon(&sessionState)
 	for i := 0; i < len(output); i++ {
 		connectionPending = append(connectionPending, output[i])
 	}
@@ -156,25 +158,25 @@ func connectionFlush() { global connectionHandle, connectionPending, socketBuffe
 
 // echoAdvance drives the stream: dial once the session is up, then send
 // each payload after the echo of the one before.
-func echoAdvance(peerPK []ui8, peerPort i32) { global echoStream, echoIndex, echoReceived, runDone, runFailed
-	if !dmsg.SessionEstablished() || runDone || runFailed {
+func echoAdvance(peerPK []ui8, peerPort i32) { global sessionState, echoStream, echoIndex, echoReceived, runDone, runFailed
+	if !sessionState.sessionEstablished || runDone || runFailed {
 		return
 	}
 	if echoStream < 0 {
 		printf("session handshake ok with the server\n")
-		echoStream = dmsg.StreamDial(peerPK, peerPort)
+		echoStream = dmsg.StreamDialFon(&sessionState, peerPK, peerPort, time.UnixNano())
 		return
 	}
-	var state i32 = dmsg.StreamState(echoStream)
+	var state i32 = dmsg.StreamStateFof(&sessionState, echoStream)
 	if state == dmsg.StreamStateRequested {
 		return
 	}
 	if state != dmsg.StreamStateAccepted {
-		printf("stream not accepted: state %d code %d\n", state, dmsg.StreamErrCode(echoStream))
+		printf("stream not accepted: state %d code %d\n", state, dmsg.StreamErrorCodeFof(&sessionState, echoStream))
 		runFailed = true
 		return
 	}
-	var arrived []ui8 = dmsg.StreamRead(echoStream)
+	var arrived []ui8 = dmsg.StreamReadFon(&sessionState, echoStream)
 	for i := 0; i < len(arrived); i++ {
 		echoReceived = append(echoReceived, arrived[i])
 	}
@@ -194,14 +196,14 @@ func echoAdvance(peerPK []ui8, peerPort i32) { global echoStream, echoIndex, ech
 	echoReceived = []ui8{}
 	echoIndex = echoIndex + 1
 	if echoIndex == 3 {
-		dmsg.StreamClose(echoStream)
+		dmsg.StreamCloseFon(&sessionState, echoStream)
 		runDone = true
 		return
 	}
-	var written bool = dmsg.StreamWrite(echoStream, echoPayload(echoIndex))
+	var written bool = dmsg.StreamWriteFon(&sessionState, echoStream, echoPayload(echoIndex))
 }
 
-func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed, socketBuffer
+func main() { global sessionState, connectionHandle, echoStream, echoIndex, runDone, runFailed, socketBuffer
 	var discoveryHost str = argumentText(0)
 	var discoveryPort i32 = string.ParseDecimalI32(argumentText(1))
 	var localSK []ui8 = bytesOfHex(argumentText(2))
@@ -231,7 +233,7 @@ func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed
 	var serverPort i32 = string.ParseDecimalI32(string.SubstringByByteRange(server.entryServerAddress, colon+1, string.ByteLength(server.entryServerAddress)))
 	printf("peer %s is on server %s at %s\n", hexadecimal.DigitsOfBytesFof(peerPK), hexadecimal.DigitsOfBytesFof(serverPK), server.entryServerAddress)
 
-	dmsg.SessionClientStart(localSK, serverPK)
+	dmsg.SessionClientStartFon(&sessionState, localSK, serverPK)
 	connectionHandle = net.TCPDial(serverHost, serverPort)
 	// The first payload goes out as soon as the stream is accepted.
 	echoIndex = -1
@@ -250,21 +252,21 @@ func main() { global connectionHandle, echoStream, echoIndex, runDone, runFailed
 				for j := 0; j < length; j++ {
 					arrived = append(arrived, socketBuffer[j])
 				}
-				dmsg.SessionInputFeed(arrived)
+				dmsg.SessionInputFeedFon(&sessionState, arrived)
 			}
 			if handle == connectionHandle && (trigger == net.TriggerClosed || trigger == net.TriggerError) {
 				printf("server connection ended: trigger %d detail %d\n", trigger, detail)
 				runFailed = true
 			}
 		}
-		if dmsg.SessionFailed() {
+		if dmsg.SessionFailedFof(&sessionState) {
 			printf("session failed\n")
 			runFailed = true
 		}
-		if echoStream >= 0 && echoIndex < 0 && dmsg.StreamState(echoStream) == dmsg.StreamStateAccepted {
+		if echoStream >= 0 && echoIndex < 0 && dmsg.StreamStateFof(&sessionState, echoStream) == dmsg.StreamStateAccepted {
 			printf("stream accepted by %s\n", hexadecimal.DigitsOfBytesFof(peerPK))
 			echoIndex = 0
-			var written bool = dmsg.StreamWrite(echoStream, echoPayload(0))
+			var written bool = dmsg.StreamWriteFon(&sessionState, echoStream, echoPayload(0))
 		}
 		echoAdvance(peerPK, peerPort)
 		connectionFlush()
