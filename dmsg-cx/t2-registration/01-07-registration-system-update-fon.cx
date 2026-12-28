@@ -17,7 +17,7 @@ func RegistrationSystemUpdateFon(state *RegistrationState, sessionNumber i32, ti
 	}
 	if state.registrationStepCode == RegistrationStepWaiting {
 		if tickTimeMilliseconds >= state.registrationNextTimeMilliseconds {
-			RegistrationExchangeStartFon(state, RegistrationStepLookup, http.RequestGet("dmsg", disc.EntryPath(dmsg.SessionLocalPK())), tickTimeMilliseconds)
+			RegistrationExchangeStartFon(state, RegistrationStepLookup, http.RequestGetFof("dmsg", disc.EntryPath(dmsg.SessionLocalPK())), tickTimeMilliseconds)
 		}
 		return
 	}

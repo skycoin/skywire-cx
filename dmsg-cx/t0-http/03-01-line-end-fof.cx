@@ -1,0 +1,12 @@
+package http
+
+// LineEndFof returns the index of the CR LF at or after start, or -1.
+func LineEndFof(bytes []ui8, start i32) (end i32) {
+	end = -1
+	for i := start; i+1 < len(bytes); i++ {
+		if bytes[i] == 13UB && bytes[i+1] == 10UB {
+			end = i
+			return
+		}
+	}
+}

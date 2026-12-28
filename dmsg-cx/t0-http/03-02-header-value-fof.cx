@@ -1,0 +1,23 @@
+package http
+
+import "sys/string"
+
+// HeaderValueFof returns the value of header name in the line from start to
+// end, in lower case. found is false for another header.
+func HeaderValueFof(bytes []ui8, start i32, end i32, name str) (value str, found bool) {
+	var key []ui8 = string.BytesOfString(name)
+	if end-start <= len(key) || bytes[start+len(key)] != 58UB {
+		return
+	}
+	for i := 0; i < len(key); i++ {
+		if ByteLowerFof(bytes[start+i]) != ByteLowerFof(key[i]) {
+			return
+		}
+	}
+	var out []ui8
+	for i := start + len(key) + 1; i < end; i++ {
+		out = append(out, ByteLowerFof(bytes[i]))
+	}
+	value = string.TrimSurroundingWhitespace(string.StringOfBytes(out))
+	found = true
+}

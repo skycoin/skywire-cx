@@ -1,0 +1,14 @@
+package http
+
+// RequestPostFof returns a POST request with a JSON body, and asks for the
+// close as RequestGetFof does.
+func RequestPostFof(host str, path str, body []ui8) (request []ui8) {
+	request = BytesStringAppendFof(request, "POST ")
+	request = BytesStringAppendFof(request, path)
+	request = BytesStringAppendFof(request, " HTTP/1.1\r\nHost: ")
+	request = BytesStringAppendFof(request, host)
+	request = BytesStringAppendFof(request, sprintf("\r\nUser-Agent: skywire-cx\r\nAccept: application/json\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n", len(body)))
+	for i := 0; i < len(body); i++ {
+		request = append(request, body[i])
+	}
+}

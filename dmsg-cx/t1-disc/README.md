@@ -4,7 +4,7 @@ This folder ports the client side of dmsg discovery, skywire's
 `pkg/dmsg/disc`: looking up the entry of a public key and the list of
 available servers. It needs two small packages beside it.
 
-- `dmsg-cx/t0-http/http.cx` is the CX package `http`: a GET request and the
+- `dmsg-cx/t0-http` is the CX package `http`: a GET request and the
   parse of an HTTP/1.1 response with a Content-Length, chunked, or ended
   by the close. It works on bytes, so the same code reads a response from
   TCP or from a dmsg stream.

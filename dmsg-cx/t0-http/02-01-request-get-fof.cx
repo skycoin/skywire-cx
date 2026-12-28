@@ -1,0 +1,11 @@
+package http
+
+// RequestGetFof returns a GET request. It asks the server to close the
+// connection after the response.
+func RequestGetFof(host str, path str) (request []ui8) {
+	request = BytesStringAppendFof(request, "GET ")
+	request = BytesStringAppendFof(request, path)
+	request = BytesStringAppendFof(request, " HTTP/1.1\r\nHost: ")
+	request = BytesStringAppendFof(request, host)
+	request = BytesStringAppendFof(request, "\r\nUser-Agent: skywire-cx\r\nAccept: application/json\r\nConnection: close\r\n\r\n")
+}

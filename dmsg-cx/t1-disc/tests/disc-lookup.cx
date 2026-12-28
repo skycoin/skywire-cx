@@ -31,7 +31,7 @@ func argumentText(index i32) (text str) { global argumentBuffer
 // response until it is complete. It owns the net loop while it runs, so
 // no other socket may be open.
 func httpGet(host str, port i32, path str) (status i32, body []ui8, fetched bool) { global socketBuffer
-	var request []ui8 = http.RequestGet(host, path)
+	var request []ui8 = http.RequestGetFof(host, path)
 	var handle i32 = net.TCPDial(host, port)
 	var received []ui8
 	var closed bool
@@ -69,7 +69,7 @@ func httpGet(host str, port i32, path str) (status i32, body []ui8, fetched bool
 				failed = true
 			}
 		}
-		status, body, complete, failed = http.ResponseParse(received, closed)
+		status, body, complete, failed = http.ResponseParseFof(received, closed)
 		if closed && !complete {
 			failed = true
 		}

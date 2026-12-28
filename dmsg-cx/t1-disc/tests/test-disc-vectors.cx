@@ -54,18 +54,18 @@ func main() { global vectorMismatchCount
 	var complete bool
 	var failed bool
 	var chunked []ui8 = dmsgvectors.HttpResponseChunked()
-	status, body, complete, failed = http.ResponseParse(chunked, false)
+	status, body, complete, failed = http.ResponseParseFof(chunked, false)
 	boolCheck("chunked response complete before the close", status == 200 && complete && !failed)
 	vectorCheck("http_response_chunked_body", body, dmsgvectors.HttpResponseChunkedBody())
-	status, body, complete, failed = http.ResponseParse(bytesPrefix(chunked, len(chunked)-5), false)
+	status, body, complete, failed = http.ResponseParseFof(bytesPrefix(chunked, len(chunked)-5), false)
 	boolCheck("cut chunked response waits for more", !complete && !failed)
-	status, body, complete, failed = http.ResponseParse(bytesPrefix(chunked, len(chunked)-5), true)
+	status, body, complete, failed = http.ResponseParseFof(bytesPrefix(chunked, len(chunked)-5), true)
 	boolCheck("cut chunked response fails at the close", failed)
 	var length []ui8 = dmsgvectors.HttpResponseLength()
-	status, body, complete, failed = http.ResponseParse(length, false)
+	status, body, complete, failed = http.ResponseParseFof(length, false)
 	boolCheck("length response complete before the close", status == 200 && complete && !failed)
 	vectorCheck("http_response_length_body", body, dmsgvectors.HttpResponseLengthBody())
-	status, body, complete, failed = http.ResponseParse(bytesPrefix(length, 20), false)
+	status, body, complete, failed = http.ResponseParseFof(bytesPrefix(length, 20), false)
 	boolCheck("cut status line waits for more", !complete && !failed)
 
 	var documentState json.JsonDocumentState

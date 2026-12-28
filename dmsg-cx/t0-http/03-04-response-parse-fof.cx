@@ -1,0 +1,78 @@
+package http
+
+import "sys/string"
+
+// ResponseParseFof parses what arrived of a response. closed says that the
+// connection has ended. failed is true for bytes that are no HTTP response.
+func ResponseParseFof(bytes []ui8, closed bool) (status i32, body []ui8, complete bool, failed bool) {
+	var statusEnd i32 = LineEndFof(bytes, 0)
+	if statusEnd < 0 {
+		failed = closed
+		return
+	}
+	// "HTTP/1.1 200 OK"
+	if statusEnd < 12 || bytes[0] != 72UB || bytes[4] != 47UB || bytes[8] != 32UB {
+		failed = true
+		return
+	}
+	var parsed bool
+	status, parsed = DecimalOfBytesFof(bytes, 9, 12)
+	if !parsed {
+		failed = true
+		return
+	}
+	var contentLength i32 = -1
+	var chunked bool
+	var offset i32 = statusEnd + 2
+	for true {
+		var end i32 = LineEndFof(bytes, offset)
+		if end < 0 {
+			failed = closed
+			return
+		}
+		if end == offset {
+			offset = end + 2
+			break
+		}
+		var value str
+		var found bool
+		value, found = HeaderValueFof(bytes, offset, end, "content-length")
+		if found {
+			var valueBytes []ui8 = string.BytesOfString(value)
+			contentLength, parsed = DecimalOfBytesFof(valueBytes, 0, len(valueBytes))
+			if !parsed {
+				failed = true
+				return
+			}
+		}
+		value, found = HeaderValueFof(bytes, offset, end, "transfer-encoding")
+		if found && string.EqualityByByteValue(value, "chunked") {
+			chunked = true
+		}
+		offset = end + 2
+	}
+	if chunked {
+		body, complete, failed = ChunkedBodyFof(bytes, offset)
+		if !complete && closed {
+			failed = true
+		}
+		return
+	}
+	if contentLength >= 0 {
+		if len(bytes)-offset < contentLength {
+			failed = closed
+			return
+		}
+		for i := 0; i < contentLength; i++ {
+			body = append(body, bytes[offset+i])
+		}
+		complete = true
+		return
+	}
+	if closed {
+		for i := offset; i < len(bytes); i++ {
+			body = append(body, bytes[i])
+		}
+		complete = true
+	}
+}

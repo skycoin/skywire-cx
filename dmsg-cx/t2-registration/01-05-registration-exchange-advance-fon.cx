@@ -16,7 +16,7 @@ func RegistrationExchangeAdvanceFon(state *RegistrationState, tickTimeMillisecon
 		for byteIndex := 0; byteIndex < len(arrivedBytes); byteIndex++ {
 			state.registrationResponseBytes = append(state.registrationResponseBytes, arrivedBytes[byteIndex])
 		}
-		state.registrationResponseStatus, bodyBytes, exchangeFinished, exchangeFailed = http.ResponseParse(state.registrationResponseBytes, dmsg.StreamRemoteClosed(state.registrationStream))
+		state.registrationResponseStatus, bodyBytes, exchangeFinished, exchangeFailed = http.ResponseParseFof(state.registrationResponseBytes, dmsg.StreamRemoteClosed(state.registrationStream))
 	} else if streamStateCode != dmsg.StreamStateRequested {
 		exchangeFailed = true
 	}
