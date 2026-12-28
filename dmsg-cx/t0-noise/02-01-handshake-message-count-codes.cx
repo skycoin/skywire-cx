@@ -1,0 +1,6 @@
+package noise
+
+// The number of messages of each pattern. XK is -> e, es; <- e, ee; -> s, se
+// and KK is -> e, es, ss; <- e, ee, se.
+const HandshakeXKMessageCount i32 = 3
+const HandshakeKKMessageCount i32 = 2

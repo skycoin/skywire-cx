@@ -1,0 +1,8 @@
+package noise
+
+// Uint64OfBytesBigEndianFof reads 8 bytes of source from start on.
+func Uint64OfBytesBigEndianFof(source []ui8, start i32) (value ui64) {
+	for i := 0; i < 8; i++ {
+		value = value<<8UL + ui8.ui64(source[start+i])
+	}
+}

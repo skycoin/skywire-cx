@@ -1,0 +1,11 @@
+package noise
+
+import "sys/cipher"
+
+// HandshakeXKResponderNewFof starts a responder, as a dmsg server.
+func HandshakeXKResponderNewFof(localStaticSK []ui8) (state HandshakeState) {
+	var pubKey []ui8
+	var derived bool
+	pubKey, derived = cipher.PubKeyOfSecKey(localStaticSK)
+	state = HandshakeXKStateNewFof(false, localStaticSK, pubKey)
+}

@@ -1,0 +1,14 @@
+package noise
+
+// HandshakeMessageWriteFon returns the next message without its length
+// prefix. written is false out of turn or after a failure.
+func HandshakeMessageWriteFon(state *HandshakeState) (message []ui8, written bool) {
+	if !HandshakeWriterTurnFof(state) {
+		return
+	}
+	if state.handshakePatternKK {
+		message, written = HandshakeKKMessageWriteFon(state)
+	} else {
+		message, written = HandshakeXKMessageWriteFon(state)
+	}
+}

@@ -1,0 +1,25 @@
+package noise
+
+// HandshakeKKMessageWriteFon writes -> e, es, ss with the ML-KEM key, or
+// <- e, ee, se with the ML-KEM ciphertext.
+func HandshakeKKMessageWriteFon(state *HandshakeState) (message []ui8, written bool) {
+	var payload []ui8
+	HandshakeEphemeralTakeFon(state)
+	message = BytesCopyFof(state.localEphemeralPublicKey)
+	SymmetricHashMixFon(state, state.localEphemeralPublicKey)
+	if state.handshakeMessageIndex == 0 {
+		SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteStaticPublicKey)
+		SymmetricDhMixFon(state, state.localStaticSecretKey, state.remoteStaticPublicKey)
+		payload = HandshakeMlkemOfferFon(state)
+	} else {
+		SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteEphemeralPublicKey)
+		SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteStaticPublicKey)
+		payload = state.mlkemCiphertext
+	}
+	message = BytesConcatenationFof(message, SymmetricEncryptAndHashFon(state, payload))
+	state.handshakeMessageIndex = state.handshakeMessageIndex + 1
+	if HandshakeFinishedFof(state) {
+		HandshakeSplitFon(state)
+	}
+	written = !state.handshakeFailed
+}

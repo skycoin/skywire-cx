@@ -1,0 +1,14 @@
+package noise
+
+// HandshakeMessageReadFon reads a message without its length prefix. read is
+// false out of turn and for a message that is short, forged or not hybrid.
+func HandshakeMessageReadFon(state *HandshakeState, message []ui8) (read bool) {
+	if HandshakeFinishedFof(state) || state.handshakeFailed || HandshakeWriterTurnFof(state) {
+		return
+	}
+	if state.handshakePatternKK {
+		read = HandshakeKKMessageReadFon(state, message)
+	} else {
+		read = HandshakeXKMessageReadFon(state, message)
+	}
+}

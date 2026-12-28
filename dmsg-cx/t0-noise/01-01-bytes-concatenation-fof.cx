@@ -1,0 +1,12 @@
+package noise
+
+// BytesConcatenationFof builds a new slice, because append may grow its
+// input in place.
+func BytesConcatenationFof(first []ui8, second []ui8) (out []ui8) {
+	for i := 0; i < len(first); i++ {
+		out = append(out, first[i])
+	}
+	for i := 0; i < len(second); i++ {
+		out = append(out, second[i])
+	}
+}

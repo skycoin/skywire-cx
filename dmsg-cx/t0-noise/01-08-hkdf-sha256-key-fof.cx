@@ -1,0 +1,10 @@
+package noise
+
+import "sys/cipher"
+
+// HkdfSha256KeyFof is HKDF-SHA256 of RFC 5869 with a 32 byte output
+// (pkg/dmsg/noise/pqhybrid.go combineHybridKey).
+func HkdfSha256KeyFof(inputKeyMaterial []ui8, salt []ui8, info []ui8) (key []ui8) {
+	var pseudoRandomKey []ui8 = cipher.HmacSha256OfBytes(salt, inputKeyMaterial)
+	key = cipher.HmacSha256OfBytes(pseudoRandomKey, BytesConcatenationFof(info, []ui8{1UB}))
+}

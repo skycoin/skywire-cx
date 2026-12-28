@@ -1,0 +1,17 @@
+package noise
+
+import "sys/cipher"
+
+// HandshakeMlkemFinishFon decapsulates the responder's ciphertext.
+func HandshakeMlkemFinishFon(state *HandshakeState, ciphertext []ui8) {
+	var decapsulated bool
+	if len(ciphertext) != 1088 {
+		state.handshakeFailed = true
+		return
+	}
+	state.mlkemCiphertext = BytesCopyFof(ciphertext)
+	state.mlkemSharedKey, decapsulated = cipher.MlKem768Decapsulate(state.mlkemSeed, ciphertext)
+	if !decapsulated {
+		state.handshakeFailed = true
+	}
+}

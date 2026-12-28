@@ -1,0 +1,10 @@
+package noise
+
+import "sys/cipher"
+
+// HandshakeEphemeralTakeFon makes the ephemeral key unless a test set one.
+func HandshakeEphemeralTakeFon(state *HandshakeState) {
+	if len(state.localEphemeralSecretKey) == 0 {
+		state.localEphemeralPublicKey, state.localEphemeralSecretKey = cipher.KeyPairGenerate()
+	}
+}

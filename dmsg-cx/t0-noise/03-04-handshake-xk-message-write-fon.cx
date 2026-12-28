@@ -1,0 +1,33 @@
+package noise
+
+// HandshakeXKMessageWriteFon writes the next message of the XK pattern.
+func HandshakeXKMessageWriteFon(state *HandshakeState) (message []ui8, written bool) {
+	var payload []ui8
+	if state.handshakeMessageIndex == 0 {
+		// -> e, es
+		HandshakeEphemeralTakeFon(state)
+		message = BytesCopyFof(state.localEphemeralPublicKey)
+		SymmetricHashMixFon(state, state.localEphemeralPublicKey)
+		SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteStaticPublicKey)
+		payload = HandshakeMlkemOfferFon(state)
+	}
+	if state.handshakeMessageIndex == 1 {
+		// <- e, ee
+		HandshakeEphemeralTakeFon(state)
+		message = BytesCopyFof(state.localEphemeralPublicKey)
+		SymmetricHashMixFon(state, state.localEphemeralPublicKey)
+		SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteEphemeralPublicKey)
+		payload = state.mlkemCiphertext
+	}
+	if state.handshakeMessageIndex == 2 {
+		// -> s, se
+		message = SymmetricEncryptAndHashFon(state, state.localStaticPublicKey)
+		SymmetricDhMixFon(state, state.localStaticSecretKey, state.remoteEphemeralPublicKey)
+	}
+	message = BytesConcatenationFof(message, SymmetricEncryptAndHashFon(state, payload))
+	state.handshakeMessageIndex = state.handshakeMessageIndex + 1
+	if HandshakeFinishedFof(state) {
+		HandshakeSplitFon(state)
+	}
+	written = !state.handshakeFailed
+}

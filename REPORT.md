@@ -155,7 +155,7 @@ as opcodes 984 to 994.
 | ML-KEM-768 | `cipher.MlKem768KeyPairGenerate`, `cipher.MlKem768EncapsulationKeyOfSeed`, `cipher.MlKem768Encapsulate`, `cipher.MlKem768EncapsulateDerandomized`, `cipher.MlKem768Decapsulate` |
 
 HKDF is two HMAC calls and the Noise state machine is CX, in
-`dmsg-cx/t0-noise/noise.cx`.
+`dmsg-cx/t0-noise`.
 
 ### Gaps that remain
 

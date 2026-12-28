@@ -1,0 +1,5 @@
+package noise
+
+// NonceWindowSize is how many nonces below the highest one are still accepted,
+// once each (pkg/dmsg/noise/nonce_window.go).
+const NonceWindowSize ui64 = 1024UL

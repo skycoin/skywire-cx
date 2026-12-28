@@ -104,20 +104,20 @@ func peerFlush() { global peerPending, peerHandle, socketBuffer
 
 // peerHandshakeWrite sends our next handshake message when it is our turn.
 func peerHandshakeWrite() { global peer, peerFailed
-	if !noise.HandshakeWriterTurn(&peer) {
+	if !noise.HandshakeWriterTurnFof(&peer) {
 		return
 	}
 	var message []ui8
 	var written bool
-	message, written = noise.HandshakeMessageWrite(&peer)
+	message, written = noise.HandshakeMessageWriteFon(&peer)
 	if !written {
-		printf("handshake write failed at message %d\n", peer.MessageIndex)
+		printf("handshake write failed at message %d\n", peer.handshakeMessageIndex)
 		peerFailed = true
 		return
 	}
-	peerSend(noise.RawFrameWrap(message))
-	if noise.HandshakeFinished(&peer) {
-		printf("handshake ok pq true remote %d bytes\n", len(peer.RemoteStaticPK))
+	peerSend(noise.RawFrameWrapFof(message))
+	if noise.HandshakeFinishedFof(&peer) {
+		printf("handshake ok pq true remote %d bytes\n", len(peer.remoteStaticPublicKey))
 	}
 }
 
@@ -129,7 +129,7 @@ func initiatorNext() { global echoPayloadIndex, peerDone, peerFailed, peer, echo
 	}
 	var frames []ui8
 	var sealed bool
-	frames, sealed = noise.TransportWrite(&peer, echoPayload(echoPayloadIndex))
+	frames, sealed = noise.TransportWriteFon(&peer, echoPayload(echoPayloadIndex))
 	if !sealed {
 		peerFailed = true
 		return
@@ -140,34 +140,34 @@ func initiatorNext() { global echoPayloadIndex, peerDone, peerFailed, peer, echo
 
 // peerFrameTake handles one frame body.
 func peerFrameTake(body []ui8) { global peer, peerFailed, echoReceived, echoPayloadIndex, echoTotal
-	if !noise.HandshakeFinished(&peer) {
-		if !noise.HandshakeMessageRead(&peer, body) {
-			printf("handshake read failed at message %d\n", peer.MessageIndex)
+	if !noise.HandshakeFinishedFof(&peer) {
+		if !noise.HandshakeMessageReadFon(&peer, body) {
+			printf("handshake read failed at message %d\n", peer.handshakeMessageIndex)
 			peerFailed = true
 			return
 		}
-		if noise.HandshakeFinished(&peer) {
-			printf("handshake ok pq true remote %d bytes\n", len(peer.RemoteStaticPK))
+		if noise.HandshakeFinishedFof(&peer) {
+			printf("handshake ok pq true remote %d bytes\n", len(peer.remoteStaticPublicKey))
 			return
 		}
 		peerHandshakeWrite()
-		if peer.Initiator && noise.HandshakeFinished(&peer) {
+		if peer.handshakeInitiator && noise.HandshakeFinishedFof(&peer) {
 			initiatorNext()
 		}
 		return
 	}
 	var payload []ui8
 	var opened bool
-	payload, opened = noise.TransportOpen(&peer, body)
+	payload, opened = noise.TransportOpenFon(&peer, body)
 	if !opened {
 		printf("frame did not open\n")
 		peerFailed = true
 		return
 	}
-	if !peer.Initiator {
+	if !peer.handshakeInitiator {
 		var frames []ui8
 		var sealed bool
-		frames, sealed = noise.TransportWrite(&peer, payload)
+		frames, sealed = noise.TransportWriteFon(&peer, payload)
 		echoTotal = echoTotal + len(payload)
 		peerSend(frames)
 		return
@@ -196,7 +196,7 @@ func peerDataTake(handle i32, message i32) { global socketBuffer, peerStream, pe
 	var body []ui8
 	var consumed i32 = 1
 	for consumed > 0 && !peerFailed {
-		body, consumed = noise.RawFrameNext(peerStream)
+		body, consumed = noise.RawFrameNextFof(peerStream)
 		if consumed < 0 {
 			printf("frame length over the dmsg maximum\n")
 			peerFailed = true
@@ -214,10 +214,10 @@ func main() { global peer, peerHandle, peerFailed, peerDone, echoTotal
 	var initiator bool = string.EqualityByByteValue(role, "initiate")
 	var listener i32
 	if initiator {
-		peer = noise.HandshakeInitiatorNew(noisevectors.InitiatorStaticSK(), noisevectors.ResponderStaticPK())
+		peer = noise.HandshakeXKInitiatorNewFof(noisevectors.InitiatorStaticSK(), noisevectors.ResponderStaticPK())
 		peerHandle = net.TCPDial("127.0.0.1", port)
 	} else {
-		peer = noise.HandshakeResponderNew(noisevectors.ResponderStaticSK())
+		peer = noise.HandshakeXKResponderNewFof(noisevectors.ResponderStaticSK())
 		listener = net.TCPListen("127.0.0.1", port)
 	}
 	var handle i32
@@ -245,7 +245,7 @@ func main() { global peer, peerHandle, peerFailed, peerDone, echoTotal
 				peerDataTake(handle, message)
 			}
 			if trigger == net.TriggerClosed && handle == peerHandle {
-				if !initiator && noise.HandshakeFinished(&peer) {
+				if !initiator && noise.HandshakeFinishedFof(&peer) {
 					printf("echoed %d bytes\n", echoTotal)
 					peerDone = true
 				} else {

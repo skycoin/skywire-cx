@@ -1,0 +1,19 @@
+package noise
+
+import "sys/cipher"
+
+// TransportOpenFon opens a frame without its length prefix. It refuses a nonce
+// not above the last one it opened, as decryptAppend does.
+func TransportOpenFon(state *HandshakeState, body []ui8) (payload []ui8, opened bool) {
+	if !HandshakeFinishedFof(state) || state.handshakeFailed || len(body) < 8+16 {
+		return
+	}
+	var nonce ui64 = Uint64OfBytesBigEndianFof(body, 0)
+	if nonce <= state.transportReceiveNonce {
+		return
+	}
+	payload, opened = cipher.ChaCha20Poly1305Open(state.transportReceiveKey, ChachaNonceOfCounterFof(nonce), []ui8{}, BytesRangeFof(body, 8, len(body)-8))
+	if opened {
+		state.transportReceiveNonce = nonce
+	}
+}

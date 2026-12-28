@@ -94,8 +94,8 @@ func streamRequestTake(stream i32) (taken bool) { global streamStates, streamReq
 		streamStates[stream] = StreamStateFailed
 		return
 	}
-	var handshake noise.HandshakeState = noise.HandshakeKKResponderNew(sessionLocalSK, req.SrcAddr.PK)
-	if !noise.HandshakeMessageRead(&handshake, req.NoiseMsg) {
+	var handshake noise.HandshakeState = noise.HandshakeKKResponderNewFof(sessionLocalSK, req.SrcAddr.PK)
+	if !noise.HandshakeMessageReadFon(&handshake, req.NoiseMsg) {
 		streamStates[stream] = StreamStateFailed
 		return
 	}
@@ -110,7 +110,7 @@ func streamRequestTake(stream i32) (taken bool) { global streamStates, streamReq
 	}
 	var message []ui8
 	var written bool
-	message, written = noise.HandshakeMessageWrite(&handshake)
+	message, written = noise.HandshakeMessageWriteFon(&handshake)
 	resp.Accepted = true
 	resp.NoiseMsg = message
 	if !written || !streamResponseWrite(stream, resp) {

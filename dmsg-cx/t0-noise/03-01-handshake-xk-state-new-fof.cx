@@ -1,0 +1,21 @@
+package noise
+
+import "sys/cipher"
+import "sys/string"
+
+// HandshakeXKStateNewFof mixes in the name, the empty prologue and the static
+// key of the responder, the pre-message of XK.
+func HandshakeXKStateNewFof(initiator bool, localStaticSK []ui8, responderStaticPK []ui8) (state HandshakeState) {
+	state.handshakeInitiator = initiator
+	state.localStaticSecretKey = BytesCopyFof(localStaticSK)
+	var derived bool
+	state.localStaticPublicKey, derived = cipher.PubKeyOfSecKey(localStaticSK)
+	if !derived {
+		state.handshakeFailed = true
+	}
+	// The name is 36 bytes, longer than the hash, so it is hashed (section 5.2).
+	state.symmetricHash = cipher.Sha256OfBytes(string.BytesOfString("Noise_XK_Secp256k1_ChaChaPoly_SHA256"))
+	state.symmetricChainingKey = BytesCopyFof(state.symmetricHash)
+	SymmetricHashMixFon(&state, []ui8{})
+	SymmetricHashMixFon(&state, responderStaticPK)
+}

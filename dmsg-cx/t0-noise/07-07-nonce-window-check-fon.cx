@@ -1,0 +1,34 @@
+package noise
+
+// NonceWindowCheckFon records nonce. It refuses 0, a nonce seen before and one
+// NonceWindowSize or more below the highest (NonceWindow.Check).
+func NonceWindowCheckFon(window *NonceWindow, nonce ui64) (accepted bool) {
+	if nonce == 0UL {
+		return
+	}
+	accepted = true
+	if window.nonceMax == 0UL {
+		window.nonceMax = nonce
+		NonceWindowBitSetFon(window, nonce)
+		return
+	}
+	if nonce > window.nonceMax {
+		if nonce-window.nonceMax >= NonceWindowSize {
+			for i := 0; i < len(window.nonceBitmap); i++ {
+				window.nonceBitmap[i] = 0UL
+			}
+		} else {
+			for i := window.nonceMax + 1UL; i <= nonce; i++ {
+				NonceWindowBitClearFon(window, i)
+			}
+		}
+		window.nonceMax = nonce
+		NonceWindowBitSetFon(window, nonce)
+		return
+	}
+	if window.nonceMax-nonce >= NonceWindowSize || NonceWindowBitTestFof(window, nonce) {
+		accepted = false
+		return
+	}
+	NonceWindowBitSetFon(window, nonce)
+}

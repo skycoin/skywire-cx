@@ -1,0 +1,8 @@
+package noise
+
+// BytesOfUint64BigEndianFof returns value as 8 bytes.
+func BytesOfUint64BigEndianFof(value ui64) (out []ui8) {
+	for i := 7; i >= 0; i-- {
+		out = append(out, ui64.ui8(value>>i32.ui64(i*8)))
+	}
+}

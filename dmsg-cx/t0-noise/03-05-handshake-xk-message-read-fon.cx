@@ -1,0 +1,53 @@
+package noise
+
+// HandshakeXKMessageReadFon reads the next message of the XK pattern.
+func HandshakeXKMessageReadFon(state *HandshakeState, message []ui8) (read bool) {
+	var offset i32
+	if state.handshakeMessageIndex == 0 || state.handshakeMessageIndex == 1 {
+		if len(message) < 33+16 {
+			state.handshakeFailed = true
+			return
+		}
+		state.remoteEphemeralPublicKey = BytesRangeFof(message, 0, 33)
+		offset = 33
+		SymmetricHashMixFon(state, state.remoteEphemeralPublicKey)
+		if state.handshakeMessageIndex == 0 {
+			// -> e, es as the responder
+			SymmetricDhMixFon(state, state.localStaticSecretKey, state.remoteEphemeralPublicKey)
+		} else {
+			// <- e, ee as the initiator
+			SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteEphemeralPublicKey)
+		}
+	}
+	if state.handshakeMessageIndex == 2 {
+		// -> s, se as the responder
+		if len(message) < 33+16+16 {
+			state.handshakeFailed = true
+			return
+		}
+		state.remoteStaticPublicKey = SymmetricDecryptAndHashFon(state, BytesRangeFof(message, 0, 33+16))
+		offset = 33 + 16
+		if state.handshakeFailed {
+			return
+		}
+		SymmetricDhMixFon(state, state.localEphemeralSecretKey, state.remoteStaticPublicKey)
+	}
+	if state.handshakeFailed {
+		return
+	}
+	var payload []ui8 = SymmetricDecryptAndHashFon(state, BytesRangeFof(message, offset, len(message)-offset))
+	if state.handshakeFailed {
+		return
+	}
+	if state.handshakeMessageIndex == 0 {
+		HandshakeMlkemAcceptFon(state, payload)
+	}
+	if state.handshakeMessageIndex == 1 {
+		HandshakeMlkemFinishFon(state, payload)
+	}
+	state.handshakeMessageIndex = state.handshakeMessageIndex + 1
+	if HandshakeFinishedFof(state) {
+		HandshakeSplitFon(state)
+	}
+	read = !state.handshakeFailed
+}

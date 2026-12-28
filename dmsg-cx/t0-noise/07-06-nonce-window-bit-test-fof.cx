@@ -1,0 +1,8 @@
+package noise
+
+// NonceWindowBitTestFof tells whether nonce was seen.
+func NonceWindowBitTestFof(window *NonceWindow, nonce ui64) (set bool) {
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	set = window.nonceBitmap[word]&(1UL<<(index%64UL)) != 0UL
+}

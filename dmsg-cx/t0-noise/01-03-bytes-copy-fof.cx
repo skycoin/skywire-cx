@@ -1,0 +1,6 @@
+package noise
+
+// BytesCopyFof returns a new slice holding source.
+func BytesCopyFof(source []ui8) (out []ui8) {
+	out = BytesRangeFof(source, 0, len(source))
+}

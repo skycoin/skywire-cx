@@ -9,9 +9,10 @@ of 2026-11-29), pinned in `oracle/go.mod`.
 
 ## Files
 
-- `noise.cx`, `noise-kk.cx` and `noise-transport.cx` are the CX package
-  `noise`: the XK and KK handshakes, the hybrid key combiner, the frames
-  and the nonce window. Every cryptographic primitive is an
+- `01-` holds byte and key functions, `02-` the handshake state and what both
+  patterns share, `03-` the XK pattern, `04-` the KK pattern, `05-` picks
+  between the two, `06-` holds the frames and `07-` the nonce window. Together
+  they are the CX package `noise`. Every cryptographic primitive is an
   opcode of the skycoin-cx cipher library, added in
   [skycoin-cx#643](https://github.com/skycoin/skycoin-cx/pull/643).
 - `oracle/` is a Go program that runs skywire's own `pkg/dmsg/noise`. It

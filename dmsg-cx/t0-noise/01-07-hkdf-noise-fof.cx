@@ -1,0 +1,11 @@
+package noise
+
+import "sys/cipher"
+
+// HkdfNoiseFof is HKDF of the Noise specification section 4.3 with SHA-256
+// and two outputs (flynn/noise hkdf.go).
+func HkdfNoiseFof(chainingKey []ui8, inputKeyMaterial []ui8) (first []ui8, second []ui8) {
+	var tempKey []ui8 = cipher.HmacSha256OfBytes(chainingKey, inputKeyMaterial)
+	first = cipher.HmacSha256OfBytes(tempKey, []ui8{1UB})
+	second = cipher.HmacSha256OfBytes(tempKey, BytesConcatenationFof(first, []ui8{2UB}))
+}

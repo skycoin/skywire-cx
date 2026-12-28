@@ -110,10 +110,10 @@ func StreamRemotePK(stream i32) (pk []ui8) { global streamDialed, streamRequests
 // and returns its index. The stream is requested until the response
 // arrives (Client.DialStream, Stream.writeRequest).
 func StreamDial(dstPK []ui8, dstPort i32) (stream i32) { global streamPortNext, streamStates, streamDialed, streamHandshakes, streamRequests, sessionLocalSK, sessionLocalPK
-	var handshake noise.HandshakeState = noise.HandshakeKKInitiatorNew(sessionLocalSK, dstPK)
+	var handshake noise.HandshakeState = noise.HandshakeKKInitiatorNewFof(sessionLocalSK, dstPK)
 	var message []ui8
 	var written bool
-	message, written = noise.HandshakeMessageWrite(&handshake)
+	message, written = noise.HandshakeMessageWriteFon(&handshake)
 
 	var req StreamRequest
 	req.Timestamp = time.UnixNano()
@@ -167,7 +167,7 @@ func StreamWrite(stream i32, bytes []ui8) (written bool) { global streamStates, 
 	}
 	var handshake noise.HandshakeState = streamHandshakes[stream]
 	var frames []ui8
-	frames, written = noise.TransportWrite(&handshake, bytes)
+	frames, written = noise.TransportWriteFon(&handshake, bytes)
 	streamHandshakes[stream] = handshake
 	if written {
 		yamux.StreamWrite(streamYamuxIds[stream], frames)
@@ -230,7 +230,7 @@ func streamsService() { global streamYamuxIds, streamRaw, streamStates, streamRe
 func streamRawFrameTake(stream i32) (body []ui8, taken bool) { global streamRaw, streamStates
 	var raw []ui8 = streamRaw[stream]
 	var consumed i32
-	body, consumed = noise.RawFrameNext(raw)
+	body, consumed = noise.RawFrameNextFof(raw)
 	if consumed < 0 {
 		streamStates[stream] = StreamStateFailed
 		return
@@ -279,7 +279,7 @@ func streamResponseTake(stream i32) (taken bool) { global streamStates, streamRe
 		return
 	}
 	var handshake noise.HandshakeState = streamHandshakes[stream]
-	if !noise.HandshakeMessageRead(&handshake, resp.NoiseMsg) {
+	if !noise.HandshakeMessageReadFon(&handshake, resp.NoiseMsg) {
 		streamStates[stream] = StreamStateFailed
 		return
 	}
@@ -297,7 +297,7 @@ func streamFrameTake(stream i32) (taken bool) { global streamHandshakes, streamP
 	var handshake noise.HandshakeState = streamHandshakes[stream]
 	var payload []ui8
 	var opened bool
-	payload, opened = noise.TransportOpen(&handshake, body)
+	payload, opened = noise.TransportOpenFon(&handshake, body)
 	streamHandshakes[stream] = handshake
 	if !opened {
 		streamStates[stream] = StreamStateFailed

@@ -1,0 +1,10 @@
+package noise
+
+// ChachaNonceOfCounterFof is the 12 byte nonce of pkg/dmsg/noise/cipher.go:
+// 4 zero bytes, then the counter little endian.
+func ChachaNonceOfCounterFof(counter ui64) (nonce []ui8) {
+	nonce = []ui8{0UB, 0UB, 0UB, 0UB}
+	for i := 0; i < 8; i++ {
+		nonce = append(nonce, ui64.ui8(counter>>i32.ui64(i*8)))
+	}
+}

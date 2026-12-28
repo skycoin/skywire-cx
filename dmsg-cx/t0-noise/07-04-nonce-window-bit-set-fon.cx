@@ -1,0 +1,8 @@
+package noise
+
+// NonceWindowBitSetFon marks nonce as seen.
+func NonceWindowBitSetFon(window *NonceWindow, nonce ui64) {
+	var index ui64 = nonce % NonceWindowSize
+	var word i32 = ui64.i32(index / 64UL)
+	window.nonceBitmap[word] |= 1UL << (index % 64UL)
+}

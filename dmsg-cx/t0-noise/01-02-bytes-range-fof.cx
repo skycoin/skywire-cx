@@ -1,0 +1,8 @@
+package noise
+
+// BytesRangeFof returns a new slice of length bytes of source from start on.
+func BytesRangeFof(source []ui8, start i32, length i32) (out []ui8) {
+	for i := 0; i < length; i++ {
+		out = append(out, source[start+i])
+	}
+}
