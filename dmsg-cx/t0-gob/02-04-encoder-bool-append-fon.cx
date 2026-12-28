@@ -1,0 +1,10 @@
+package gob
+
+// EncoderBoolAppendFon writes 1 or 0.
+func EncoderBoolAppendFon(state *GobEncoderState, value bool) {
+	if value {
+		EncoderUintAppendFon(state, 1UL)
+	} else {
+		EncoderUintAppendFon(state, 0UL)
+	}
+}

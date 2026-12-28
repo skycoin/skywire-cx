@@ -1,0 +1,42 @@
+package gob
+
+// DecoderTypeDefineFon reads the rest of a type definition, a wireType, into
+// the type table.
+func DecoderTypeDefineFon(state *GobDecoderState) {
+	var kind i32 = ui64.i32(DecoderUintReadFon(state))
+	if kind < TypeKindArray || kind > TypeKindTextMarshaler {
+		state.decoderFailed = true
+		return
+	}
+	var id i32
+	var element i32
+	var key i32
+	var field i32
+	var delta i32 = ui64.i32(DecoderUintReadFon(state))
+	for delta != 0 && !state.decoderFailed {
+		field = field + delta
+		if field == 1 {
+			id = DecoderCommonTypeReadFon(state)
+		} else if (kind == TypeKindArray || kind == TypeKindSlice) && field == 2 {
+			element = i64.i32(DecoderIntReadFon(state))
+		} else if kind == TypeKindArray && field == 3 {
+			var length i64 = DecoderIntReadFon(state)
+		} else if kind == TypeKindMap && field == 2 {
+			key = i64.i32(DecoderIntReadFon(state))
+		} else if kind == TypeKindMap && field == 3 {
+			element = i64.i32(DecoderIntReadFon(state))
+		} else if kind == TypeKindStruct && field == 2 {
+			DecoderStructFieldsReadFon(state, id)
+		} else {
+			state.decoderFailed = true
+		}
+		delta = ui64.i32(DecoderUintReadFon(state))
+	}
+	if DecoderUintReadFon(state) != 0UL {
+		state.decoderFailed = true
+	}
+	state.decoderTypeIds = append(state.decoderTypeIds, id)
+	state.decoderTypeKinds = append(state.decoderTypeKinds, kind)
+	state.decoderTypeElements = append(state.decoderTypeElements, element)
+	state.decoderTypeKeys = append(state.decoderTypeKeys, key)
+}

@@ -1,0 +1,11 @@
+package gob
+
+// EncoderCommonTypeAppendFon writes CommonType of wireType: the name and the
+// id (encoding/gob type.go).
+func EncoderCommonTypeAppendFon(state *GobEncoderState, name str, id i32) {
+	EncoderUintAppendFon(state, 1UL)
+	EncoderStringAppendFon(state, name)
+	EncoderUintAppendFon(state, 1UL)
+	EncoderIntAppendFon(state, i32.i64(id))
+	EncoderUintAppendFon(state, 0UL)
+}

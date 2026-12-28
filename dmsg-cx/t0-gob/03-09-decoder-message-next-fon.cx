@@ -1,0 +1,18 @@
+package gob
+
+// DecoderMessageNextFon starts the next message and returns its type id. A
+// negative id is a type definition.
+func DecoderMessageNextFon(state *GobDecoderState) (typeId i32, started bool) {
+	state.decoderMessageEnd = len(state.decoderInput)
+	if state.decoderFailed || state.decoderOffset >= len(state.decoderInput) {
+		return
+	}
+	var length ui64 = DecoderUintReadFon(state)
+	if state.decoderFailed || length == 0UL || length > i32.ui64(len(state.decoderInput)-state.decoderOffset) {
+		state.decoderFailed = true
+		return
+	}
+	state.decoderMessageEnd = state.decoderOffset + ui64.i32(length)
+	typeId = i64.i32(DecoderIntReadFon(state))
+	started = !state.decoderFailed
+}

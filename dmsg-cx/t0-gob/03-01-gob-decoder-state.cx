@@ -1,0 +1,21 @@
+package gob
+
+// GobDecoderState reads one gob stream. decoderFailed is set by a read past
+// the message and by a value gob does not make.
+type GobDecoderState struct {
+	decoderInput      []ui8
+	decoderOffset     i32
+	decoderMessageEnd i32
+	decoderFailed     bool
+
+	// The types the stream defined, one index per type in each slice.
+	decoderTypeIds      []i32
+	decoderTypeKinds    []i32
+	decoderTypeElements []i32
+	decoderTypeKeys     []i32
+
+	// The fields of all struct types, in struct order.
+	decoderFieldOwners  []i32
+	decoderFieldNames   []str
+	decoderFieldTypeIds []i32
+}

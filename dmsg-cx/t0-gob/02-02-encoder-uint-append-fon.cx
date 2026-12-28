@@ -1,0 +1,18 @@
+package gob
+
+// EncoderUintAppendFon writes one byte below 128, else the negated byte count
+// and the bytes big endian.
+func EncoderUintAppendFon(state *GobEncoderState, value ui64) {
+	if value < 128UL {
+		state.encoderBytes = append(state.encoderBytes, ui64.ui8(value))
+		return
+	}
+	var count i32
+	for v := value; v > 0UL; v = v >> 8UL {
+		count = count + 1
+	}
+	state.encoderBytes = append(state.encoderBytes, i32.ui8(256-count))
+	for i := count - 1; i >= 0; i-- {
+		state.encoderBytes = append(state.encoderBytes, ui64.ui8(value>>i32.ui64(i*8)))
+	}
+}

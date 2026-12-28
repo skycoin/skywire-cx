@@ -1,0 +1,7 @@
+package gob
+
+// EncoderFieldDeltaAppendFon starts a struct field: its number minus the one
+// of the last field sent. Zero ends the struct.
+func EncoderFieldDeltaAppendFon(state *GobEncoderState, field i32, last i32) {
+	EncoderUintAppendFon(state, i32.ui64(field-last))
+}

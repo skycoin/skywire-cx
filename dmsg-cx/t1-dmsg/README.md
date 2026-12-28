@@ -15,7 +15,7 @@ in `oracle/go.mod`.
 - `session.cx` and `stream.cx` are the client session in the same package:
   the XK handshake with a dmsg server, yamux over the connection, and the
   streams a client dials through the server.
-- `../t0-gob/gob-encoder.cx` and `../t0-gob/gob-decoder.cx` are the CX package
+- `../t0-gob` is the CX package
   `gob`, the part of Go's `encoding/gob` the objects use.
 - `oracle/` is a Go program that runs skywire's own `pkg/dmsg/dmsg`. It
   prints the vectors and verifies the objects CX signs.

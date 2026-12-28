@@ -1,0 +1,17 @@
+package gob
+
+// EncoderTypeArrayDefineFon writes the message that defines array type id.
+func EncoderTypeArrayDefineFon(state *GobEncoderState, name str, id i32, elementTypeId i32, length i32) {
+	var body GobEncoderState
+	EncoderIntAppendFon(&body, i32.i64(-id))
+	EncoderUintAppendFon(&body, i32.ui64(TypeKindArray))
+	EncoderUintAppendFon(&body, 1UL)
+	EncoderCommonTypeAppendFon(&body, name, id)
+	EncoderUintAppendFon(&body, 1UL)
+	EncoderIntAppendFon(&body, i32.i64(elementTypeId))
+	EncoderUintAppendFon(&body, 1UL)
+	EncoderIntAppendFon(&body, i32.i64(length))
+	EncoderUintAppendFon(&body, 0UL)
+	EncoderUintAppendFon(&body, 0UL)
+	EncoderBytesAppendFon(state, body.encoderBytes)
+}

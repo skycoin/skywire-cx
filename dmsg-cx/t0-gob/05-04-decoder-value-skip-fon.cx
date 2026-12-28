@@ -1,0 +1,64 @@
+package gob
+
+// DecoderValueSkipFon reads past a value, for a field the reader does not
+// know.
+func DecoderValueSkipFon(state *GobDecoderState, typeId i32) {
+	if typeId >= TypeIdBool && typeId <= TypeIdFloat {
+		var number ui64 = DecoderUintReadFon(state)
+		return
+	}
+	if typeId == TypeIdBytes || typeId == TypeIdString {
+		var bytes []ui8 = DecoderBytesReadFon(state)
+		return
+	}
+	if typeId == TypeIdComplex {
+		var real ui64 = DecoderUintReadFon(state)
+		var imaginary ui64 = DecoderUintReadFon(state)
+		return
+	}
+	if typeId == TypeIdInterface {
+		// The concrete type's name, then its id and its value with a length.
+		var name []ui8 = DecoderBytesReadFon(state)
+		if len(name) > 0 {
+			var id i64 = DecoderIntReadFon(state)
+			var inner []ui8 = DecoderBytesReadFon(state)
+		}
+		return
+	}
+	var index i32 = DecoderTypeIndexFof(state, typeId)
+	if index < 0 {
+		state.decoderFailed = true
+		return
+	}
+	var kind i32 = state.decoderTypeKinds[index]
+	var count i32
+	if kind == TypeKindArray || kind == TypeKindSlice {
+		count = ui64.i32(DecoderUintReadFon(state))
+		for i := 0; i < count && !state.decoderFailed; i++ {
+			DecoderValueSkipFon(state, state.decoderTypeElements[index])
+		}
+		return
+	}
+	if kind == TypeKindMap {
+		count = ui64.i32(DecoderUintReadFon(state))
+		for i := 0; i < count && !state.decoderFailed; i++ {
+			DecoderValueSkipFon(state, state.decoderTypeKeys[index])
+			DecoderValueSkipFon(state, state.decoderTypeElements[index])
+		}
+		return
+	}
+	if kind == TypeKindStruct {
+		var field i32
+		var name str
+		var fieldTypeId i32
+		var more bool = true
+		for more && !state.decoderFailed {
+			field, name, fieldTypeId, more = DecoderFieldNextFon(state, typeId, field)
+			if more {
+				DecoderValueSkipFon(state, fieldTypeId)
+			}
+		}
+		return
+	}
+	var marshaled []ui8 = DecoderBytesReadFon(state)
+}

@@ -1,0 +1,6 @@
+package gob
+
+// DecoderMessageFinishedFof tells whether the message was read to its end.
+func DecoderMessageFinishedFof(state *GobDecoderState) (finished bool) {
+	finished = !state.decoderFailed && state.decoderOffset == state.decoderMessageEnd
+}

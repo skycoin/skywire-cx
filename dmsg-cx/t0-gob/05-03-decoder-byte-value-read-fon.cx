@@ -1,0 +1,32 @@
+package gob
+
+// DecoderByteValueReadFon reads a byte slice, a string, an array of bytes or a
+// type that marshals itself.
+func DecoderByteValueReadFon(state *GobDecoderState, typeId i32) (value []ui8) {
+	if typeId == TypeIdBytes || typeId == TypeIdString {
+		value = DecoderBytesReadFon(state)
+		return
+	}
+	var index i32 = DecoderTypeIndexFof(state, typeId)
+	if index < 0 {
+		state.decoderFailed = true
+		return
+	}
+	var kind i32 = state.decoderTypeKinds[index]
+	if kind >= TypeKindGobEncoder && kind <= TypeKindTextMarshaler {
+		value = DecoderBytesReadFon(state)
+		return
+	}
+	if kind == TypeKindArray && state.decoderTypeElements[index] == TypeIdUint {
+		var count i32 = ui64.i32(DecoderUintReadFon(state))
+		for i := 0; i < count && !state.decoderFailed; i++ {
+			var element ui64 = DecoderUintReadFon(state)
+			if element > 255UL {
+				state.decoderFailed = true
+			}
+			value = append(value, ui64.ui8(element))
+		}
+		return
+	}
+	state.decoderFailed = true
+}

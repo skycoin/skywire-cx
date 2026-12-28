@@ -1,0 +1,12 @@
+package gob
+
+// EncoderIntAppendFon writes the value shifted left one bit, complemented when
+// it is negative.
+func EncoderIntAppendFon(state *GobEncoderState, value i64) {
+	var bits ui64 = i64.ui64(value)
+	if value < 0L {
+		EncoderUintAppendFon(state, (^bits)<<1UL|1UL)
+		return
+	}
+	EncoderUintAppendFon(state, bits<<1UL)
+}

@@ -1,0 +1,19 @@
+package gob
+
+// DecoderCommonTypeReadFon reads CommonType of wireType and returns the id.
+// The name is not needed.
+func DecoderCommonTypeReadFon(state *GobDecoderState) (id i32) {
+	var field i32
+	var delta i32 = ui64.i32(DecoderUintReadFon(state))
+	for delta != 0 && !state.decoderFailed {
+		field = field + delta
+		if field == 1 {
+			var name str = DecoderStringReadFon(state)
+		} else if field == 2 {
+			id = i64.i32(DecoderIntReadFon(state))
+		} else {
+			state.decoderFailed = true
+		}
+		delta = ui64.i32(DecoderUintReadFon(state))
+	}
+}
